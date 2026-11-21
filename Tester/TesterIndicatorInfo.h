@@ -40,6 +40,9 @@ struct TesterIndicatorInfo {
   // Name of the indicator.
   string name;
 
+  // Unique identifier assigned by the front-end, or empty when not set.
+  string uid;
+
   // Index of the indicator in the Platform.
   int index;
 
@@ -68,7 +71,8 @@ struct TesterIndicatorInfo {
   TesterIndicatorInfo(string _name = "", int _index = -1, int _num_values = 0, string _symbol = "",
                       ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, ENUM_DATATYPE _data_type = TYPE_DOUBLE,
                       ENUM_IDATA_VALUE_RANGE _value_range = IDATA_RANGE_UNKNOWN, color _indi_color = clrNONE,
-                      int _symbol_digits = 0)
-      : name(_name), index(_index), num_values(_num_values), symbol(_symbol), symbol_digits(_symbol_digits),
-        tf(_tf), data_type(_data_type), value_range(_value_range), indi_color(_indi_color) {}
+                      int _symbol_digits = 0, string _uid = "")
+      : name(_name), uid(_uid), index(_index), num_values(_num_values), symbol(_symbol),
+        symbol_digits(_symbol_digits), tf(_tf), data_type(_data_type), value_range(_value_range),
+        indi_color(_indi_color) {}
 };

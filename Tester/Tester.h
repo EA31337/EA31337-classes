@@ -105,9 +105,15 @@ class Tester {
 
   /**
    * Checks whether the given indicator may be used as a data source of another indicator.
+   *
+   * When _value_index is not negative, the indicator is first retargeted to read that value of the data source.
    */
-  static bool OnCheckIfSuitableDataSource(IndicatorData *_indi, IndicatorData *_ds) {
-    return _indi != nullptr && _ds != nullptr && _indi PTR_DEREF OnCheckIfSuitableDataSource(_ds);
+  static bool OnCheckIfSuitableDataSource(IndicatorData *_indi, IndicatorData *_ds, int _value_index) {
+    if (_indi == nullptr || _ds == nullptr) return false;
+    if (_value_index >= 0) {
+      _indi PTR_DEREF SetDataSourceAppliedPrice((ENUM_INDI_DATA_VS_TYPE)(INDI_DATA_VS_TYPE_INDEX_FIRST + _value_index));
+    }
+    return _indi PTR_DEREF OnCheckIfSuitableDataSource(_ds);
   }
 
   /**
@@ -286,7 +292,7 @@ class Tester {
         // Now it's time to retrieve values for the given time range and aggregate them into given time-step.
         REF_TO(TesterValuesColumns) columns = values.timestep_based[_iter.Index()];
         
-        columns.indicator_info = TesterIndicatorInfo(_indi PTR_DEREF GetName(), 0, _indi PTR_DEREF GetModeCount(), _indi PTR_DEREF GetSymbol(), _tf, _indi PTR_DEREF GetDataType(), _indi PTR_DEREF GetValueRange(), _indi PTR_DEREF GetColor(), SymbolInfoStatic::GetDigits(_indi PTR_DEREF GetSymbol()));
+        columns.indicator_info = TesterIndicatorInfo(_indi PTR_DEREF GetName(), 0, _indi PTR_DEREF GetModeCount(), _indi PTR_DEREF GetSymbol(), _tf, _indi PTR_DEREF GetDataType(), _indi PTR_DEREF GetValueRange(), _indi PTR_DEREF GetColor(), SymbolInfoStatic::GetDigits(_indi PTR_DEREF GetSymbol()), _indi PTR_DEREF uid);
 
         GetValuesForTimeFrameBasedIndicatorUngrouped(_indi, /*_time_from_ms, _time_to_ms, _time_step_secs*/ columns);
 
@@ -547,6 +553,7 @@ static emscripten::val TesterValuesColumnsToVal(TesterValuesColumns& cols) {
   emscripten::val result = emscripten::val::object();
   emscripten::val info = emscripten::val::object();
   info.set("name",       emscripten::val(cols.indicator_info.name));
+  info.set("uid",        emscripten::val(cols.indicator_info.uid));
   info.set("index",      emscripten::val(cols.indicator_info.index));
   info.set("num_values", emscripten::val(cols.indicator_info.num_values));
   info.set("symbol",     emscripten::val(cols.indicator_info.symbol));
@@ -617,7 +624,7 @@ EMSCRIPTEN_BINDINGS(Tester) {
                         ENUM_TIMEFRAMES _tf = _indi PTR_DEREF GetTf();
                         TesterValuesColumns cols;
                         cols.indicator_info = TesterIndicatorInfo(_indi PTR_DEREF GetName(), 0, 0,
-                                                                  _indi PTR_DEREF GetSymbol(), _tf, _indi PTR_DEREF GetDataType(), _indi PTR_DEREF GetValueRange(), _indi PTR_DEREF GetColor(), SymbolInfoStatic::GetDigits(_indi PTR_DEREF GetSymbol()));
+                                                                  _indi PTR_DEREF GetSymbol(), _tf, _indi PTR_DEREF GetDataType(), _indi PTR_DEREF GetValueRange(), _indi PTR_DEREF GetColor(), SymbolInfoStatic::GetDigits(_indi PTR_DEREF GetSymbol()), _indi PTR_DEREF uid);
                         Tester::GetValuesForTimeFrameBasedIndicatorUngrouped(_indi, cols);
                         return TesterValuesColumnsToVal(cols);
                       }),
@@ -662,6 +669,7 @@ EMSCRIPTEN_BINDINGS(TesterValuesFetchParams) {
 EMSCRIPTEN_BINDINGS(TesterIndicatorInfo) {
   emscripten::value_object<TesterIndicatorInfo>("TesterIndicatorInfo")
       .field("name", &TesterIndicatorInfo::name)
+      .field("uid", &TesterIndicatorInfo::uid)
       .field("index", &TesterIndicatorInfo::index)
       .field("num_values", &TesterIndicatorInfo::num_values)
       .field("symbol", &TesterIndicatorInfo::symbol)

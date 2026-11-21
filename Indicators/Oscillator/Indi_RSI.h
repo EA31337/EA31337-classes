@@ -187,77 +187,44 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
       return EMPTY_VALUE;
     }
 
-    int i;
-
-    double result;
-
-    // SMMA-based version of RSI.
-    RSIGainLossData last_data, new_data;
-    unsigned int data_position;
-    double diff;
-
     ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    // Non-series storage is addressed oldest-first; read by relative shift (0 = newest).
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
 
-    if (!_target PTR_DEREF aux_data.KeyExists(_bar_time_prev, data_position)) {
-      // No previous SMMA-based data: initialise with a proper Wilder SMA.
-      // Cover exactly _period price changes starting from the current bar
-      // (_data[_shift] vs _data[_shift+1], …, _data[_shift+_period-1] vs
-      // _data[_shift+_period]). This matches MetaTrader's iRSI seed calculation.
-      double sum_gain = 0;
-      double sum_loss = 0;
-
-      for (i = _period - 1; i >= 0; i--) {
-        double price_new = PTR_TO_REF(_data)[_shift + i].Get();
-        double price_old = PTR_TO_REF(_data)[_shift + i + 1].Get();
-
-        if (price_new == 0.0 || price_old == 0.0) {
-          // Missing history price data, skipping calculations.
-          Print("iRSI seed calculation: missing history price data, skipping calculations.");
-          return 0.0;
-        }
-
-        diff = price_new - price_old;
-
-        if (diff > 0) {
-          sum_gain += diff;
-        } else {
-          sum_loss += -diff;
-        }
-      }
-
-      // The SMA of _period changes IS the RSI seed — no additional SMMA step.
-      new_data.avg_gain = sum_gain / _period;
-      new_data.avg_loss = sum_loss / _period;
-    } else {
-      // Previous SMMA data exists: apply one Wilder smoothing step for the
-      // current bar's price change.
-      last_data = _target PTR_DEREF aux_data.GetByPos(data_position);
-
-      diff = PTR_TO_REF(_data)[_shift].Get() - PTR_TO_REF(_data)[_shift + 1].Get();
-
-      double curr_gain = 0;
-      double curr_loss = 0;
-
-      if (diff > 0)
-        curr_gain += diff;
-      else
-        curr_loss += -diff;
-
-      new_data.avg_gain = (last_data.avg_gain * (_period - 1) + curr_gain) / _period;
-      new_data.avg_loss = (last_data.avg_loss * (_period - 1) + curr_loss) / _period;
+    // Stateless Wilder RSI: seeds from the oldest contiguous valid value (at most 250 bars back) and
+    // smooths forward to _shift, so the result does not depend on the order bars are requested in.
+    int _oldest = (int)_shift;
+    int _max_oldest = (int)fmin((double)(_target PTR_DEREF GetBars()) - 1, (double)_shift + _period + 250);
+    while (_oldest < _max_oldest) {
+      double _v = _at(_oldest + 1);
+      if (_v >= DBL_MAX || _v != _v) break;
+      _oldest++;
+    }
+    double _cur = _at(_shift);
+    if (_cur >= DBL_MAX || _cur != _cur || _oldest - (int)_shift < (int)_period) {
+      return EMPTY_VALUE;
     }
 
-    _target PTR_DEREF aux_data.Set(_bar_time_curr, new_data);
+    double sum_gain = 0, sum_loss = 0;
+    for (int i = _oldest - 1; i >= _oldest - (int)_period; i--) {
+      double diff = _at(i) - _at(i + 1);
+      if (diff > 0) sum_gain += diff; else sum_loss -= diff;
+    }
+    double avg_gain = sum_gain / _period;
+    double avg_loss = sum_loss / _period;
 
-    if (new_data.avg_loss == 0.0) {
-      return new_data.avg_gain == 0.0 ? 50.0 : 100.0;
+    for (int i = _oldest - (int)_period - 1; i >= (int)_shift; i--) {
+      double diff = _at(i) - _at(i + 1);
+      avg_gain = (avg_gain * (_period - 1) + (diff > 0 ? diff : 0)) / _period;
+      avg_loss = (avg_loss * (_period - 1) + (diff < 0 ? -diff : 0)) / _period;
     }
 
-    double rs = new_data.avg_gain / new_data.avg_loss;
+    if (avg_loss == 0.0) {
+      return avg_gain == 0.0 ? 50.0 : 100.0;
+    }
 
-    result = 100.0 - (100.0 / (1.0 + rs));
-
-    return result;
+    return 100.0 - (100.0 / (1.0 + avg_gain / avg_loss));
   }
 
   /**

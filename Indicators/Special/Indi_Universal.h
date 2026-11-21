@@ -83,6 +83,13 @@ class Indi_Universal : public Indicator<IndiUniversalParams> {
   unsigned int GetPossibleDataModes() override { return IDATA_INDICATOR; }
 
   /**
+   * Checks if the given data source is suitable for this indicator.
+   */
+  bool OnCheckIfSuitableDataSource(IndicatorData* _ds) override {
+    return true;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
@@ -101,8 +108,15 @@ class Indi_Universal : public Indicator<IndiUniversalParams> {
           SetUserError(ERR_INVALID_PARAMETER);
           return _value;
         }
-        _value = GetDataSource() PTR_DEREF GetValue<double>(iparams.mode_1, ToRelShift(_abs_shift) + iparams.shift_1);
+      {
+        int _src_shift = ToRelShift(_abs_shift) + iparams.shift_1;
+        // Shifting past the source's first bar would otherwise yield 0, which is not a real value.
+        if (!GetDataSource() PTR_DEREF GetEntry(_src_shift).IsValid()) {
+          break;
+        }
+        _value = GetDataSource() PTR_DEREF GetValue<double>(iparams.mode_1, _src_shift);
         break;
+      }
       default:
         SetUserError(ERR_INVALID_PARAMETER);
         break;

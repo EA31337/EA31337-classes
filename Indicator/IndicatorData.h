@@ -59,6 +59,9 @@ class IndicatorData : public IndicatorBase {
 public:
 BufferStruct<IndicatorDataEntry> idata;
 
+  // Unique identifier assigned by the front-end, so indicators of the same type can be told apart.
+  string uid;
+
   protected:
   // Class variables.
   bool do_draw;
@@ -1789,6 +1792,10 @@ BufferStruct<IndicatorDataEntry> idata;
    * Returns value storage of given kind.
    */
   virtual IValueStorage* GetSpecificValueStorage(ENUM_INDI_DATA_VS_TYPE _type) {
+    // Indexed value storage, e.g., INDI_DATA_VS_TYPE_INDEX_0.
+    if ((int)_type >= INDI_DATA_VS_TYPE_INDEX_FIRST && (int)_type <= INDI_DATA_VS_TYPE_INDEX_LAST) {
+      return GetValueStorage((int)_type - INDI_DATA_VS_TYPE_INDEX_FIRST);
+    }
     Print("Error: ", GetFullName(), " indicator has no storage type ", EnumToString(_type), "!");
     DebugBreak();
     return nullptr;
@@ -2274,6 +2281,15 @@ EMSCRIPTEN_BINDINGS(IndicatorData) {
                 }),
                 emscripten::allow_raw_pointer<emscripten::arg<1>>())
       .function("SetName", &IndicatorData::SetName)
+      .function("SetUid", emscripten::optional_override([](IndicatorData& self, const string& _uid) {
+                  self.uid = _uid;
+                }))
+      .function("GetUid", emscripten::optional_override([](IndicatorData& self) { return self.uid; }))
+      .function("SetSourceValueIndex", emscripten::optional_override([](IndicatorData& self, int _index) {
+                  // Makes the indicator read the given value of its data source instead of an applied price.
+                  self.SetDataSourceAppliedPrice((ENUM_INDI_DATA_VS_TYPE)(INDI_DATA_VS_TYPE_INDEX_FIRST + _index));
+                }))
+      .function("GetModeCount", &IndicatorData::GetModeCount)
       .function("GetEntry", &IndicatorData::GetEntry);
 }
 

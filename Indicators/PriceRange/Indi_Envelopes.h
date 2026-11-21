@@ -182,6 +182,11 @@ class Indi_Envelopes : public Indicator<IndiEnvelopesParams> {
     _result = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _ma_period, _ma_shift, _ma_method, _shift,
                                   _cache PTR_DEREF GetSubCache(0));
 
+    if (_result == EMPTY_VALUE) {
+      // Warm-up bar of the data source: scaling it would turn the empty value into infinity.
+      return EMPTY_VALUE;
+    }
+
     switch (_mode) {
       case LINE_UPPER:
         _result *= (1.0 + _deviation);

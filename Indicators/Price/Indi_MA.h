@@ -180,6 +180,12 @@ class Indi_MA : public Indicator<IndiMAParams> {
   static double iMAOnArray(ValueStorage<double> &price, int total, int ma_period, int ma_shift,
                            ENUM_MA_METHOD ma_method, int shift, IndiBufferCache<double> *_cache = NULL,
                            bool recalculate = false) {
+    // The cache keeps a running sum, so a single empty source value would turn every later value
+    // into NaN. Such buffers are averaged window by window instead.
+    if (_cache != NULL && HasInvalidPrices(price, price.Size(), ma_period)) {
+      return CalculateSkippingInvalidAt(price, price.Size() - shift - ma_shift - 1, ma_method, ma_period);
+    }
+
     if (_cache != NULL) {
       _cache PTR_DEREF SetPriceBuffer(price);
 
@@ -664,6 +670,12 @@ class Indi_MA : public Indicator<IndiMAParams> {
       ArrayInitialize(ExtLineBuffer, (double)0);
     }
 
+    // A data source may start with empty values (e.g. an indicator's warm-up bars), which would
+    // poison the running sums below with DBL_MAX and turn every later value into NaN.
+    if (HasInvalidPrices(price, rates_total, _ma_period)) {
+      return CalculateSkippingInvalid(rates_total, begin, price, ExtLineBuffer, _ma_method, _ma_period);
+    }
+
     // Calculation.
     switch (_ma_method) {
       case MODE_EMA:
@@ -681,6 +693,176 @@ class Indi_MA : public Indicator<IndiMAParams> {
     }
     // Return value of prev_calculated for next call.
     return (rates_total);
+  }
+
+  /**
+   * Whether the price buffer holds a value that cannot be averaged (empty or non-finite).
+   */
+  static bool HasInvalidPrices(ValueStorage<double> &price, int rates_total, int _ma_period) {
+    int _size = MathMin(rates_total, price.Size());
+
+    for (int i = 0; i < _size; i++) {
+      double _value = price[i].Get();
+
+      if (!MathIsValidNumber(_value) || _value == EMPTY_VALUE) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Calculates MA over a price buffer that contains empty values.
+   *
+   * Every value is averaged from its own window, so an empty value only makes the windows that
+   * contain it empty instead of corrupting the whole series. Windows that are not fully valid are
+   * emitted as EMPTY_VALUE, which makes the indicator skip those bars.
+   */
+  static int CalculateSkippingInvalid(int rates_total, int begin, ValueStorage<double> &price,
+                                      ValueStorage<double> &_line_buff, int _ma_method, int _ma_period) {
+    int _size = MathMin(rates_total, price.Size());
+
+    for (int i = 0; i < _size; i++) {
+      if (i < _ma_period - 1 + begin) {
+        _line_buff[i] = EMPTY_VALUE;
+        continue;
+      }
+
+      double _sum = 0;
+      bool _valid = true;
+
+      for (int j = 0; j < _ma_period; j++) {
+        double _value = price[i - j].Get();
+
+        if (!MathIsValidNumber(_value) || _value == EMPTY_VALUE) {
+          _valid = false;
+          break;
+        }
+
+        _sum += _value;
+      }
+
+      if (!_valid) {
+        _line_buff[i] = EMPTY_VALUE;
+        continue;
+      }
+
+      switch (_ma_method) {
+        case MODE_EMA: {
+          // Seeded from the SMA of the first valid window, then smoothed.
+          double _prev = _line_buff[i - 1].Get();
+          double _smooth = 2.0 / (1.0 + _ma_period);
+
+          _line_buff[i] = MathIsValidNumber(_prev) && _prev != EMPTY_VALUE
+                              ? price[i].Get() * _smooth + _prev * (1.0 - _smooth)
+                              : _sum / _ma_period;
+          break;
+        }
+        case MODE_LWMA: {
+          double _weighted = 0;
+          int _weightsum = 0;
+
+          for (int j = 0; j < _ma_period; j++) {
+            int _weight = _ma_period - j;
+            _weighted += _weight * price[i - j].Get();
+            _weightsum += _weight;
+          }
+
+          _line_buff[i] = _weighted / _weightsum;
+          break;
+        }
+        case MODE_SMMA: {
+          double _prev = _line_buff[i - 1].Get();
+
+          _line_buff[i] = MathIsValidNumber(_prev) && _prev != EMPTY_VALUE
+                              ? (_prev * (_ma_period - 1) + price[i].Get()) / _ma_period
+                              : _sum / _ma_period;
+          break;
+        }
+        default:
+          _line_buff[i] = _sum / _ma_period;
+      }
+    }
+
+    return rates_total;
+  }
+
+  /**
+   * Returns the MA value at the given index of a price buffer that contains empty values.
+   *
+   * The value is averaged from its own window, so an empty value only makes the windows that
+   * contain it empty instead of corrupting the whole series.
+   */
+  static double CalculateSkippingInvalidAt(ValueStorage<double> &price, int _index, int _ma_method,
+                                           int _ma_period) {
+    int _size = price.Size();
+
+    if (_index < _ma_period - 1 || _index >= _size) {
+      return EMPTY_VALUE;
+    }
+
+    double _sum = 0;
+
+    for (int j = 0; j < _ma_period; j++) {
+      double _value = price[_index - j].Get();
+
+      if (!MathIsValidNumber(_value) || _value == EMPTY_VALUE) {
+        return EMPTY_VALUE;
+      }
+
+      _sum += _value;
+    }
+
+    switch (_ma_method) {
+      case MODE_EMA:
+      case MODE_SMMA: {
+        // Seeded from the SMA of the first valid window, then smoothed up to the requested index.
+        double _smooth = _ma_method == MODE_EMA ? 2.0 / (1.0 + _ma_period) : 1.0 / _ma_period;
+        double _prev = EMPTY_VALUE;
+
+        for (int i = _ma_period - 1; i <= _index; i++) {
+          double _window = 0;
+          bool _valid = true;
+
+          for (int j = 0; j < _ma_period; j++) {
+            double _value = price[i - j].Get();
+
+            if (!MathIsValidNumber(_value) || _value == EMPTY_VALUE) {
+              _valid = false;
+              break;
+            }
+
+            _window += _value;
+          }
+
+          if (!_valid) {
+            _prev = EMPTY_VALUE;
+            continue;
+          }
+
+          _prev = MathIsValidNumber(_prev) && _prev != EMPTY_VALUE
+                      ? price[i].Get() * _smooth + _prev * (1.0 - _smooth)
+                      : _window / _ma_period;
+        }
+
+        return _prev;
+      }
+      case MODE_LWMA: {
+        double _weighted = 0;
+        int _weightsum = 0;
+
+        for (int j = 0; j < _ma_period; j++) {
+          int _weight = _ma_period - j;
+          _weighted += _weight * price[_index - j].Get();
+          _weightsum += _weight;
+        }
+
+        return _weighted / _weightsum;
+      }
+      default:
+        return _sum / _ma_period;
+    }
   }
 
   static double SimpleMA(const int position, const int period, const ARRAY_REF(double, price)) {
