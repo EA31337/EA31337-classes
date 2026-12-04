@@ -96,7 +96,7 @@ class Indi_MassIndex : public Indicator<IndiMassIndexParams> {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _sum_period + _period + _second_period - 3);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_period, _second_period, _sum_period));
     return iMIOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _second_period, _sum_period, _mode,
-                      _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                      _rel_shift, _cache);
   }
 
   /**
@@ -157,7 +157,12 @@ class Indi_MassIndex : public Indicator<IndiMassIndexParams> {
     int pos = prev_calculated - 1;
     if (pos < 1) {
       // Correct position.
+      // MetaTrader's dynamic arrays start zero-filled, so the first EMA values
+      // are seeded with zeroes. The native buffers grow on demand and are not
+      // zero-filled, so the seed values have to be written explicitly.
       ExtHLBuffer[0] = high[0] - low[0];
+      ExtEHLBuffer[0] = 0.0;
+      ExtEEHLBuffer[0] = 0.0;
       pos = 1;
     }
     // Main cycle.

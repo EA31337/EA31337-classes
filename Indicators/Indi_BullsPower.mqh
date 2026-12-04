@@ -27,6 +27,9 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
+#include "../Storage/ValueStorage.applied_price.h"
+#include "Price/Indi_MA.h"
 
 // Structs.
 struct IndiBullsPowerParams : IndicatorParams {
@@ -61,12 +64,16 @@ class Indi_BullsPower : public Indicator<IndiBullsPowerParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_AP | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -94,6 +101,53 @@ class Indi_BullsPower : public Indicator<IndiBullsPowerParams> {
   }
 
   /**
+   * Calculates Bulls Power on another indicator.
+   *
+   * The applied price selects the data source's value storage (open, close,
+   * median, ...), so the indicator works on any OHLC-compatible source.
+   */
+  static double iBullsPower(IndicatorData *_target, IndicatorData *_source, unsigned int _period,
+                            ENUM_APPLIED_PRICE _ap, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_source, _period + _rel_shift);
+
+    ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    if (_data == NULL) {
+      return EMPTY_VALUE;
+    }
+
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
+
+    int _bars = (int)_source PTR_DEREF GetBars();
+
+    ARRAY(double, _prices);
+    ArrayResize(_prices, _bars);
+
+    for (int i = 0; i < _bars; i++) {
+      // Index 0 is the oldest bar.
+      _prices[i] = _at(_bars - 1 - i);
+    }
+
+    // EMA seeded from the first value, matching MetaTrader.
+    ARRAY(double, _ema);
+    ArrayResize(_ema, _bars);
+    double _smooth = 2.0 / (1.0 + (double)_period);
+    _ema[0] = _prices[0];
+
+    for (int i = 1; i < _bars; i++) {
+      _ema[i] = _prices[i] * _smooth + _ema[i - 1] * (1.0 - _smooth);
+    }
+
+    int _index = _bars - 1 - _rel_shift;
+
+    if (_index < (int)_period - 1 || _index >= _bars) {
+      return EMPTY_VALUE;
+    }
+
+    return _source PTR_DEREF GetHigh(_rel_shift) - _ema[_index];
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -101,6 +155,10 @@ class Indi_BullsPower : public Indicator<IndiBullsPowerParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = iBullsPower(GetSymbol(), GetTf(), GetPeriod(), GetAppliedPrice(), ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = iBullsPower(THIS_PTR, GetDataSource(), GetPeriod(), GetAppliedPrice(), ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), /**/ GetPeriod() /**/,

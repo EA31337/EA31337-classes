@@ -88,8 +88,7 @@ class Indi_PriceChannel : public Indicator<IndiPriceChannelParams> {
   static double iPriceChannel(IndicatorData *_indi, int _period, int _mode = 0, int _rel_shift = 0) {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _period);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_period));
-    return iPriceChannelOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _mode,
-                                _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+    return iPriceChannelOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _mode, _rel_shift, _cache);
   }
 
   /**
@@ -121,10 +120,13 @@ class Indi_PriceChannel : public Indicator<IndiPriceChannelParams> {
                        ValueStorage<double> &ExtLowBuffer, ValueStorage<double> &ExtMiddBuffer, int InpChannelPeriod) {
     if (rates_total < InpChannelPeriod) return (0);
 
-    int start = prev_calculated == 0 ? InpChannelPeriod : prev_calculated - 1;
+    // Highest()/Lowest() return the index of the extreme bar, so the price has
+    // to be read from the buffer. MetaTrader emits the first value at bar
+    // index period - 1, when the window is complete.
+    int start = prev_calculated == 0 ? InpChannelPeriod - 1 : prev_calculated - 1;
     for (int i = start; i < rates_total && !IsStopped(); i++) {
-      ExtHighBuffer[i] = Indi_ZigZag::Highest(high, InpChannelPeriod, i);
-      ExtLowBuffer[i] = Indi_ZigZag::Lowest(low, InpChannelPeriod, i);
+      ExtHighBuffer[i] = high[Indi_ZigZag::Highest(high, InpChannelPeriod, i)].Get();
+      ExtLowBuffer[i] = low[Indi_ZigZag::Lowest(low, InpChannelPeriod, i)].Get();
       ExtMiddBuffer[i] = (ExtHighBuffer[i] + ExtLowBuffer[i]) / 2.0;
     }
     // Returns new prev_calculated.

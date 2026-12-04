@@ -288,11 +288,11 @@ class _cpp_array {
   int size() const { return (int)m_data.size(); }
 
   void resize(int new_size, int reserve_size = 0) {
-    // E.g., size = 10, new_size = 90, reserve_size = 50
-    // thus: new_reserve_size = new_size + reserve_size - (new_size % reserve_size)
-    // which is: 90 + reserve_size - (90 % reserve_size) = 90 + 50 - 40 = 100.
+    // The reserve size rounds the allocation up to the next multiple of itself,
+    // so the array is never smaller than requested. E.g., size = 10, new_size = 90,
+    // reserve_size = 50 gives 90 + 50 - (90 % 50) = 100.
     if (reserve_size > 0) {
-      new_size = reserve_size - (new_size % reserve_size);
+      new_size = new_size + reserve_size - (new_size % reserve_size);
     }
     m_data.reserve(new_size);
     m_data.resize(new_size);

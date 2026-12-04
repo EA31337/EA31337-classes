@@ -110,6 +110,11 @@ class Indi_Universal : public Indicator<IndiUniversalParams> {
         }
       {
         int _src_shift = ToRelShift(_abs_shift) + iparams.shift_1;
+        // Reading past the source's history would make the candle provider
+        // regenerate bars it does not have, so the shift is bounded first.
+        if (_src_shift < 0 || _src_shift >= GetDataSource() PTR_DEREF GetBars()) {
+          break;
+        }
         // Shifting past the source's first bar would otherwise yield 0, which is not a real value.
         if (!GetDataSource() PTR_DEREF GetEntry(_src_shift).IsValid()) {
           break;

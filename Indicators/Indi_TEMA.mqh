@@ -135,7 +135,7 @@ class Indi_TEMA : public Indicator<IndiTEMAParams> {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, 3 * _ma_period - 3);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_SHORT(_indi, _ap, Util::MakeKey(_ma_period, _ma_shift, (int)_ap));
     return iTEMAOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_SHORT, _ma_period, _ma_shift, _mode,
-                        _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                        /*_abs_shift*/ _rel_shift, _cache);
   }
 
   /**
@@ -185,7 +185,9 @@ class Indi_TEMA : public Indicator<IndiTEMAParams> {
                          GetTEMAShift() /*]*/, 0, ToRelShift(_abs_shift));
         break;
       case IDATA_INDICATOR:
-        _value = iTEMAOnIndicator(GetDataSource(), GetPeriod(), GetTEMAShift(), GetAppliedPrice(), _mode,
+        // The target indicator (THIS_PTR) is passed, not the data source: the
+        // OnIndicator helper resolves the suitable data source itself.
+        _value = iTEMAOnIndicator(THIS_PTR, GetPeriod(), GetTEMAShift(), GetAppliedPrice(), _mode,
                                   ToRelShift(_abs_shift));
         break;
       default:
@@ -199,7 +201,7 @@ class Indi_TEMA : public Indicator<IndiTEMAParams> {
    * Checks if indicator entry values are valid.
    */
   virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
-    return !_entry.HasValue<double>(NULL) && !_entry.HasValue<double>(EMPTY_VALUE);
+    return !_entry.HasValue<double>(0.0) && !_entry.HasValue<double>(EMPTY_VALUE);
   }
 
   /* Getters */

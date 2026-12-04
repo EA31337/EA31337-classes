@@ -161,7 +161,7 @@ class Indi_DEMA : public Indicator<IndiDEMAParams> {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, 2 * _period - 1);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_SHORT(_indi, _ap, Util::MakeKey(_period, _ma_shift));
     return iDEMAOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_SHORT, _period, _ma_shift, _mode,
-                        _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                        /*_abs_shift*/ _rel_shift, _cache);
   }
 
   static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_SHORT, ValueStorage<double> &DemaBuffer,
@@ -210,7 +210,11 @@ class Indi_DEMA : public Indicator<IndiDEMAParams> {
         break;
       case IDATA_INDICATOR:
         // Calculating DEMA value from specified indicator.
-        _value = Indi_DEMA::iDEMAOnIndicator(GetDataSource(), /*[*/ GetPeriod(), GetMAShift(), GetAppliedPrice() /*]*/,
+        //
+        // The target indicator (THIS_PTR) is passed, not the data source: the
+        // OnIndicator helper resolves the suitable data source itself and uses
+        // the target to look up the applied price buffer.
+        _value = Indi_DEMA::iDEMAOnIndicator(THIS_PTR, /*[*/ GetPeriod(), GetMAShift(), GetAppliedPrice() /*]*/,
                                              _mode, ToRelShift(_abs_shift));
         break;
     }

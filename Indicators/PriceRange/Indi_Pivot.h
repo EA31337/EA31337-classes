@@ -105,6 +105,18 @@ class Indi_Pivot : public Indicator<IndiPivotParams> {
    *   Returns IndicatorDataEntry struct filled with indicator values.
    */
   virtual IndicatorDataEntry GetEntry(int _rel_shift = 0, bool _allow_regenerate = true) override {
+    // The indicator's shift delays the output: the value reported for bar
+    // `_rel_shift` is calculated from bar `_rel_shift + iparams.shift`. When
+    // that bar does not exist yet (the oldest `shift` bars), there is no value
+    // to report, so an empty entry is returned instead of reading past the
+    // history (which would crash the candle provider).
+    if (_rel_shift < 0 || _rel_shift + iparams.shift >= GetBars()) {
+      IndicatorDataEntry _empty(Get<int>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_MAX_MODES)));
+      _empty.timestamp = GetCandle() PTR_DEREF GetBarTime(_rel_shift);
+      _empty.AddFlags(INDI_ENTRY_FLAG_INSUFFICIENT_DATA);
+      return _empty;
+    }
+
     int64 _bar_time = GetCandle() PTR_DEREF GetBarTime(_rel_shift);
     IndicatorDataEntry _entry = idata.GetByKey(_bar_time);
     if (_bar_time > 0 && !_entry.IsValid() && !_entry.CheckFlag(INDI_ENTRY_FLAG_INSUFFICIENT_DATA)) {

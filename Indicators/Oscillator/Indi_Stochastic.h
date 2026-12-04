@@ -166,7 +166,12 @@ class Indi_Stochastic : public Indicator<IndiStochParams> {
         _lowest = fmin(_lowest, _low_value);
       }
       const double _close_value = _close[i].Get();
-      _raw_k[i] = _highest == _lowest ? 0.0 : 100.0 * (_close_value - _lowest) / (_highest - _lowest);
+      // %K is mathematically bounded to [0, 100], but the division can produce
+      // a tiny negative value (e.g. -7e-15) when the close sits exactly on the
+      // window's low. Such a value would fail the [0, 101] validity check and
+      // make the bar look empty, so it is clamped to the valid range.
+      const double _raw = _highest == _lowest ? 0.0 : 100.0 * (_close_value - _lowest) / (_highest - _lowest);
+      _raw_k[i] = fmax(0.0, fmin(100.0, _raw));
     }
 
     const int _prev = _cache PTR_DEREF GetPrevCalculated();
@@ -174,6 +179,17 @@ class Indi_Stochastic : public Indicator<IndiStochParams> {
     const int _main_begin = _begin + _slowing - 1;
     Indi_MA::Calculate(rates_total, _prev, _main_begin, _main, _signal, _ma_method, _dperiod);
     _cache PTR_DEREF SetPrevCalculated(rates_total);
+
+    // The moving averages are computed with a running sum, which accumulates a
+    // tiny floating-point error over long histories. That error can push a
+    // value that is mathematically 0 slightly below zero (e.g. -7e-15), which
+    // would fail the [0, 101] validity check and make the bar look empty.
+    // %K and %D are bounded to [0, 100] by definition, so the buffers are
+    // clamped to that range.
+    for (int i = _begin; i < rates_total; ++i) {
+      _main[i] = fmax(0.0, fmin(100.0, _main[i].Get()));
+      _signal[i] = fmax(0.0, fmin(100.0, _signal[i].Get()));
+    }
 
     if (_mode == LINE_MAIN) return _cache PTR_DEREF GetTailValue<double>(1, _shift);
     if (_mode == LINE_SIGNAL) return _cache PTR_DEREF GetTailValue<double>(2, _shift);

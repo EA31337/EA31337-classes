@@ -27,6 +27,7 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
 #include "../Storage/Dict/Buffer/BufferStruct.h"
 
 // Structs.
@@ -78,13 +79,17 @@ class Indi_AC : public Indicator<IndiACParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
  public:
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -111,6 +116,85 @@ class Indi_AC : public Indicator<IndiACParams> {
   }
 
   /**
+   * Calculates AC on the array of values.
+   */
+  static double iACOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _abs_shift, IndiBufferCache<double> *_cache,
+                           bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(1);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_AC::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                          _cache PTR_DEREF GetBuffer<double>(0)));
+
+    return _cache PTR_DEREF GetTailValue<double>(0, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of AC.
+   */
+  static double iAC(IndicatorData *_indi, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, 38);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+    return iACOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for AC indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_ac_buff) {
+    if (rates_total < 38) return 0;
+
+    // AO needs 34 bars, its SMA(5) needs 4 more.
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 37;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      // AO at bar i.
+      double _fast = 0.0;
+      double _slow = 0.0;
+
+      for (int j = 0; j < 5; j++) {
+        _fast += (high[i - j].Get() + low[i - j].Get()) / 2.0;
+      }
+
+      for (int j = 0; j < 34; j++) {
+        _slow += (high[i - j].Get() + low[i - j].Get()) / 2.0;
+      }
+
+      double _ao = _fast / 5.0 - _slow / 34.0;
+
+      // SMA(5) of AO over the last 5 bars.
+      double _ao_sum = 0.0;
+
+      for (int j = 0; j < 5; j++) {
+        int k = i - j;
+        double _f = 0.0;
+        double _s = 0.0;
+
+        for (int m = 0; m < 5; m++) {
+          _f += (high[k - m].Get() + low[k - m].Get()) / 2.0;
+        }
+
+        for (int m = 0; m < 34; m++) {
+          _s += (high[k - m].Get() + low[k - m].Get()) / 2.0;
+        }
+
+        _ao_sum += _f / 5.0 - _s / 34.0;
+      }
+
+      _ac_buff[i] = _ao - _ao_sum / 5.0;
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
@@ -118,6 +202,10 @@ class Indi_AC : public Indicator<IndiACParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = Indi_AC::iAC(GetSymbol(), GetTf(), ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_AC::iAC(THIS_PTR, ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), _mode,

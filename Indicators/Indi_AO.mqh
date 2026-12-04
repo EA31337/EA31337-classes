@@ -27,6 +27,7 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
 
 // Structs.
 struct IndiAOParams : IndicatorParams {
@@ -76,13 +77,17 @@ class Indi_AO : public Indicator<IndiAOParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
  public:
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -110,6 +115,68 @@ class Indi_AO : public Indicator<IndiAOParams> {
   }
 
   /**
+   * Calculates AO on the array of values.
+   */
+  static double iAOOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _mode, int _abs_shift, IndiBufferCache<double> *_cache,
+                           bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      // The indicator exposes two modes (the AO line and its histogram colour).
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(2);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_AO::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                          _cache PTR_DEREF GetBuffer<double>(0),
+                                                          _cache PTR_DEREF GetBuffer<double>(1)));
+
+    return _cache PTR_DEREF GetTailValue<double>(_mode, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of AO.
+   */
+  static double iAO(IndicatorData *_indi, int _mode = 0, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, 34);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+    return iAOOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for AO indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_ao_buff,
+                       ValueStorage<double> &_color_buff) {
+    if (rates_total < 34) return 0;
+
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 33;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      double _fast = 0.0;
+      double _slow = 0.0;
+
+      for (int j = 0; j < 5; j++) {
+        _fast += (high[i - j].Get() + low[i - j].Get()) / 2.0;
+      }
+
+      for (int j = 0; j < 34; j++) {
+        _slow += (high[i - j].Get() + low[i - j].Get()) / 2.0;
+      }
+
+      _ao_buff[i] = _fast / 5.0 - _slow / 34.0;
+
+      // Histogram colour: 0 = green (rising), 1 = red (falling).
+      _color_buff[i] = i > 0 && _ao_buff[i].Get() < _ao_buff[i - 1].Get() ? 1.0 : 0.0;
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -117,6 +184,10 @@ class Indi_AO : public Indicator<IndiAOParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = Indi_AO::iAO(GetSymbol(), GetTf(), ToRelShift(_abs_shift), _mode, THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_AO::iAO(THIS_PTR, _mode, ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), _mode,

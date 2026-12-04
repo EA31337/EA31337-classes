@@ -27,6 +27,8 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
+#include "../Storage/ValueStorage.tick_volume.h"
 
 // Structs.
 struct IndiADParams : IndicatorParams {
@@ -62,12 +64,16 @@ class Indi_AD : public Indicator<IndiADParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Checks if indicator entry values are valid.
@@ -99,6 +105,55 @@ class Indi_AD : public Indicator<IndiADParams> {
   }
 
   /**
+   * Calculates AD on the array of values.
+   */
+  static double iADOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _abs_shift, IndiBufferCache<double> *_cache,
+                           bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(1);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_AD::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                          _cache PTR_DEREF GetBuffer<double>(0)));
+
+    return _cache PTR_DEREF GetTailValue<double>(0, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of AD.
+   */
+  static double iAD(IndicatorData *_indi, int _rel_shift = 0) {
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+    return iADOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for AD indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_ad_buff) {
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 0;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      double _high = high[i].Get();
+      double _low = low[i].Get();
+      double _close = close[i].Get();
+      double _range = _high - _low;
+      double _mfm = _range != 0.0 ? ((_close - _low) - (_high - _close)) / _range : 0.0;
+      double _prev = i > 0 ? _ad_buff[i - 1].Get() : 0.0;
+
+      _ad_buff[i] = _prev + _mfm * (double)tick_volume[i].Get();
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -106,6 +161,10 @@ class Indi_AD : public Indicator<IndiADParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = Indi_AD::iAD(GetSymbol(), GetTf(), ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_AD::iAD(THIS_PTR, ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), _mode,

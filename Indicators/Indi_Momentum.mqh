@@ -107,32 +107,44 @@ class Indi_Momentum : public Indicator<IndiMomentumParams> {
 #endif
   }
 
-  static double iMomentumOnIndicator(IndicatorData *_indi, string _symbol, ENUM_TIMEFRAMES _tf, unsigned int _period,
-                                     int _mode, int _shift = 0) {
-    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _period);
+  /**
+   * Calculates Momentum on another indicator.
+   *
+   * The applied price selects the data source's value storage (open, close,
+   * median, ...), so the indicator works on any OHLC-compatible source.
+   */
+  static double iMomentumOnIndicator(IndicatorData *_target, IndicatorData *_source, string _symbol,
+                                     ENUM_TIMEFRAMES _tf, unsigned int _period, ENUM_APPLIED_PRICE _ap,
+                                     int _shift = 0) {
+    // Needs the current bar plus `_period` bars of history to compare against.
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_source, _period + _shift + 1);
 
-    ARRAY(double, _indi_value_buffer);
-    IndicatorDataEntry _entry(_indi PTR_DEREF GetModeCount());
-
-    ArrayResize(_indi_value_buffer, _period);
-
-    for (int i = 0; i < (int)_period; i++) {
-      // Getting value from single, selected buffer.
-      _indi_value_buffer[i] = _indi[i].GetValue<double>(_mode);
+    ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    if (_data == NULL) {
+      return EMPTY_VALUE;
     }
 
-    double _last_value = _indi_value_buffer[_period - 1];
-    double momentum = _last_value != 0.0 ? (_indi_value_buffer[0] / _last_value) * 100 : 0.0;
+    // Non-series storage is addressed oldest-first; read by relative shift
+    // (0 = newest).
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
 
-    return momentum;
+    double _curr_value = _at(_shift);
+    double _prev_value = _at(_shift + _period);
+
+    return _prev_value != 0.0 ? (_curr_value / _prev_value) * 100 : 0.0;
   }
 
   static double iMomentumOnArray(CONST_ARRAY_REF(double, array), int total, int period, int shift) {
 #ifdef __MQL4__
     return ::iMomentumOnArray(array, total, period, shift);
 #else
-    Indi_PriceFeeder indi_price_feeder(array);
-    return iMomentumOnIndicator(&indi_price_feeder, NULL_STRING, PERIOD_CURRENT, period, /*unused*/ PRICE_OPEN, shift);
+    if (total == 0) total = ArraySize(array);
+
+    double _curr_value = array[total - shift - 1];
+    double _prev_value = array[total - shift - 1 - period];
+
+    return _prev_value != 0.0 ? (_curr_value / _prev_value) * 100 : 0.0;
 #endif
   }
 
@@ -145,14 +157,14 @@ class Indi_Momentum : public Indicator<IndiMomentumParams> {
       case IDATA_BUILTIN:
         // @fixit Somehow shift isn't used neither in MT4 nor MT5.
         _value = Indi_Momentum::iMomentum(GetSymbol(), GetTf(), GetPeriod(), GetAppliedPrice(),
-                                          iparams.shift + ToRelShift(_abs_shift), THIS_PTR);
+                                          ToRelShift(_abs_shift), THIS_PTR);
         break;
       case IDATA_ONCALCULATE:
         // @fixit Somehow shift isn't used neither in MT4 nor MT5.
-        _value = Indi_Momentum::iMomentumOnIndicator(GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
-                                                     iparams.shift + ToRelShift(_abs_shift));
+        _value = Indi_Momentum::iMomentumOnIndicator(THIS_PTR, GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
+                                                     GetAppliedPrice(), ToRelShift(_abs_shift));
         if (idparams.IsPloting()) {
-          // draw.DrawLineTo(StringFormat("%s", GetName()), GetBarTime(iparams.shift + ToRelShift(_abs_shift)), _value,
+          // draw.DrawLineTo(StringFormat("%s", GetName()), GetBarTime(ToRelShift(_abs_shift)), _value,
           // 1);
         }
         break;
@@ -163,11 +175,10 @@ class Indi_Momentum : public Indicator<IndiMomentumParams> {
       case IDATA_INDICATOR:
         ValidateSelectedDataSource();
 
-        // @fixit Somehow shift isn't used neither in MT4 nor MT5.
-        _value = Indi_Momentum::iMomentumOnIndicator(GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
-                                                     iparams.shift + ToRelShift(_abs_shift));
+        _value = Indi_Momentum::iMomentumOnIndicator(THIS_PTR, GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
+                                                     GetAppliedPrice(), ToRelShift(_abs_shift));
         if (idparams.IsPloting()) {
-          // draw.DrawLineTo(StringFormat("%s", GetName()), GetBarTime(iparams.shift + ToRelShift(_abs_shift)), _value,
+          // draw.DrawLineTo(StringFormat("%s", GetName()), GetBarTime(ToRelShift(_abs_shift)), _value,
           // 1);
         }
         break;

@@ -192,10 +192,13 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
     bool _series = _data PTR_DEREF IsSeries();
     auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
 
-    // Stateless Wilder RSI: seeds from the oldest contiguous valid value (at most 250 bars back) and
-    // smooths forward to _shift, so the result does not depend on the order bars are requested in.
+    // Stateless Wilder RSI: seeds from the oldest contiguous valid value and
+    // smooths forward to _shift, so the result does not depend on the order
+    // bars are requested in. MetaTrader seeds from the whole available history,
+    // so no artificial cap is applied here: capping the seed window makes
+    // longer periods drift away from MetaTrader's values.
     int _oldest = (int)_shift;
-    int _max_oldest = (int)fmin((double)(_target PTR_DEREF GetBars()) - 1, (double)_shift + _period + 250);
+    int _max_oldest = (int)(_target PTR_DEREF GetBars()) - 1;
     while (_oldest < _max_oldest) {
       double _v = _at(_oldest + 1);
       if (_v >= DBL_MAX || _v != _v) break;

@@ -166,8 +166,10 @@ class Indi_ADXW : public Indicator<IndiADXWParams> {
   static double iADXWilder(IndicatorData *_indi, int _period, int _mode = 0, int _rel_shift = 0) {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _period);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_period));
-    return iADXWilderOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _mode,
-                             _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+    // `_rel_shift` is already relative to the newest bar, which is what
+    // GetTailValue() expects. Converting it to an absolute shift here would
+    // apply iparams.shift a second time (GetEntry() already added it).
+    return iADXWilderOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _mode, _rel_shift, _cache);
   }
 
   /**

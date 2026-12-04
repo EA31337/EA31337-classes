@@ -126,10 +126,10 @@ class Indi_Pattern : public Indicator<IndiPatternParams> {
         }
 
         for (i = 0; i < _max_modes; ++i) {
-          _ohlcs[i].open = GetDataSource() PTR_DEREF GetValue<float>(PRICE_OPEN, ToRelShift(_abs_shift) + i);
-          _ohlcs[i].high = GetDataSource() PTR_DEREF GetValue<float>(PRICE_HIGH, ToRelShift(_abs_shift) + i);
-          _ohlcs[i].low = GetDataSource() PTR_DEREF GetValue<float>(PRICE_LOW, ToRelShift(_abs_shift) + i);
-          _ohlcs[i].close = GetDataSource() PTR_DEREF GetValue<float>(PRICE_CLOSE, ToRelShift(_abs_shift) + i);
+          // The source's OHLC is read through GetOHLC(), which resolves the
+          // candle's own mode layout. Reading the modes by ENUM_APPLIED_PRICE
+          // would mix them up (PRICE_CLOSE is 0, PRICE_OPEN is 1, ...).
+          _ohlcs[i] = GetDataSource() PTR_DEREF GetOHLC(ToRelShift(_abs_shift) + i);
           if (!_ohlcs[i].IsValid()) {
             // Return empty entry on invalid candles.
             return (double)WRONG_VALUE;

@@ -96,6 +96,10 @@ class Platform : public Taskable<DataParamEntry> {
   // Timeframe of the currently ticking indicator.
   static ENUM_TIMEFRAMES period;
 
+  // Symbol of the last ticking indicator. Used as a fallback for indicators
+  // which retrieve symbol-related values lazily, after the tick loop finished.
+  static string last_symbol;
+
   // Currently ticking indicator.
   static IndicatorData* indi_current;
 
@@ -225,6 +229,11 @@ class Platform : public Taskable<DataParamEntry> {
     }
 
     // Clearing symbol and period in order to signal retrieving symbol/period outside the ticking indicator.
+    // The symbol is remembered, so indicators which retrieve symbol-related values lazily (e.g. `_Point` while
+    // their values are read after the tick loop) still get a valid symbol.
+    if (symbol != PLATFORM_WRONG_SYMBOL) {
+      last_symbol = symbol;
+    }
     symbol = PLATFORM_WRONG_SYMBOL;
     period = PLATFORM_WRONG_TIMEFRAME;
 
@@ -262,6 +271,9 @@ class Platform : public Taskable<DataParamEntry> {
     indis_dflt.Clear();
     global_tick_index = 0;
     last_tick_result = false;
+    symbol = PLATFORM_WRONG_SYMBOL;
+    period = PLATFORM_WRONG_TIMEFRAME;
+    last_symbol = PLATFORM_WRONG_SYMBOL;
   }
 
   /**
@@ -488,32 +500,55 @@ class Platform : public Taskable<DataParamEntry> {
    * Returns the point size of the current symbol in the quote currency.
    * @see https://docs.mql4.com/check/point
    */
-  static double GetPoint() {
-    if (symbol == PLATFORM_WRONG_SYMBOL) {
-      RUNTIME_ERROR(
-          "Retrieving _Point variable or calling Point() outside the OnTick() of the currently ticking indicator is "
-          "prohibited!");
-    }
-
-    Alert("Error: Platform::GetPoint() is not yet implemented! Returning 0.01.");
-    DebugBreak();
-    return 0.01;
-  }
+  static double GetPoint() { return GetPointSize(GetCurrentSymbol()); }
 
   /**
    * Returns the number of decimal digits determining the accuracy of price of the current chart symbol.
    * @see https://docs.mql4.com/check/digits
    */
-  static int GetDigits() {
-    if (symbol == PLATFORM_WRONG_SYMBOL) {
-      RUNTIME_ERROR(
-          "Retrieving _Digits variable or calling Digits() outside the OnTick() of the currently ticking indicator is "
-          "prohibited!");
+  static int GetDigits() { return GetSymbolDigits(GetCurrentSymbol()); }
+
+  /**
+   * Returns the symbol of the currently ticking indicator.
+   *
+   * Indicators may call symbol-related functions (e.g. `_Point`) lazily, while
+   * their values are retrieved after the tick loop has finished. In such case
+   * the symbol of the last ticking indicator is used.
+   */
+  static string GetCurrentSymbol() {
+    if (symbol != PLATFORM_WRONG_SYMBOL) {
+      return symbol;
     }
 
-    Alert("Error: Platform::GetDigits() is not yet implemented! Returning 2.");
-    DebugBreak();
-    return 2;
+    if (last_symbol != PLATFORM_WRONG_SYMBOL) {
+      return last_symbol;
+    }
+
+    RUNTIME_ERROR(
+        "Retrieving symbol outside the OnTick() of the currently ticking indicator is prohibited!");
+    return "";
+  }
+
+  /**
+   * Returns the number of decimal digits used by the given symbol's price.
+   *
+   * MetaTrader exposes this as SYMBOL_DIGITS, which is not available in the
+   * native (non-MQL) build, so the value is derived from the symbol's name:
+   * JPY-quoted pairs use 3 digits, everything else uses 5.
+   */
+  static int GetSymbolDigits(CONST_REF_TO_SIMPLE(string) _symbol) {
+    if (StringFind(_symbol, "JPY") >= 0) {
+      return 3;
+    }
+
+    return 5;
+  }
+
+  /**
+   * Returns the point size (the smallest price change) of the given symbol.
+   */
+  static double GetPointSize(CONST_REF_TO_SIMPLE(string) _symbol) {
+    return pow(10.0, -GetSymbolDigits(_symbol));
   }
 
   /* Taskable methods */
@@ -600,6 +635,7 @@ bool Platform::last_tick_result = false;
 int Platform::global_tick_index = 0;
 string Platform::symbol = PLATFORM_WRONG_SYMBOL;
 ENUM_TIMEFRAMES Platform::period = PLATFORM_WRONG_TIMEFRAME;
+string Platform::last_symbol = PLATFORM_WRONG_SYMBOL;
 DictStruct<int64, Ref<IndicatorData>> Platform::indis;
 DictStruct<int64, Ref<IndicatorData>> Platform::indis_dflt;
 

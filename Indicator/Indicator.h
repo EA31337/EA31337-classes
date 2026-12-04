@@ -674,6 +674,19 @@ class Indicator : public IndicatorData {
    */
   IndicatorDataEntry GetEntry(int _rel_shift = 0, bool _allow_regenerate = true) override {
     ResetLastError();
+
+    // The indicator's shift delays the output: the value reported for bar
+    // `_rel_shift` is calculated from bar `_rel_shift + iparams.shift`. When
+    // that bar does not exist yet (the oldest `shift` bars), there is no value
+    // to report, so an empty entry is returned instead of reading past the
+    // history (which would crash the candle provider).
+    if (_rel_shift < 0 || _rel_shift + iparams.shift >= GetBars()) {
+      IndicatorDataEntry _empty(Get<int>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_MAX_MODES)));
+      _empty.timestamp = GetBarTime(_rel_shift);
+      _empty.AddFlags(INDI_ENTRY_FLAG_INSUFFICIENT_DATA);
+      return _empty;
+    }
+
     int64 _bar_time = GetBarTime(_rel_shift);
 
     if (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE)) == IDATA_BUILTIN &&

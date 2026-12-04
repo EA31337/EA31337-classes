@@ -99,43 +99,54 @@ class Indi_CCI : public Indicator<IndiCCIParams> {
 #endif
   }
 
-  static double iCCIOnIndicator(IndicatorData *_indi, string _symbol, ENUM_TIMEFRAMES _tf, unsigned int _period,
-                                int _mode, int _shift = 0) {
-    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _period);
+  /**
+   * Calculates CCI from a buffer of `_period` values ordered newest-first
+   * (`_values[0]` is the value of the bar the result is calculated for).
+   */
+  static double iCCIOnValues(CONST_ARRAY_REF(double, _values), unsigned int _period) {
+    double _d_mul = 0.015 / _period;
+    double _sp = Indi_MA::SimpleMA(0, _period, _values);
+    double _d = 0.0;
 
-    _indi PTR_DEREF ValidateDataSourceMode(_mode);
+    for (int j = 0; j < (int)_period; ++j) {
+      _d += MathAbs(_values[j] - _sp);
+    }
+
+    double _d_buf = _d * _d_mul;
+    double _m_buf = _values[0] - _sp;
+
+    return _d_buf != 0.0 ? _m_buf / _d_buf : 0.0;
+  }
+
+  /**
+   * Calculates CCI on another indicator.
+   *
+   * The applied price selects the data source's value storage (open, close,
+   * median, ...), so the indicator works on any OHLC-compatible source.
+   */
+  static double iCCIOnIndicator(IndicatorData *_target, IndicatorData *_source, string _symbol, ENUM_TIMEFRAMES _tf,
+                                unsigned int _period, ENUM_APPLIED_PRICE _ap, int _shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_source, _period + _shift);
+
+    ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    if (_data == NULL) {
+      return EMPTY_VALUE;
+    }
+
+    // Non-series storage is addressed oldest-first; read by relative shift
+    // (0 = newest).
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
 
     ARRAY(double, _indi_value_buffer);
-    IndicatorDataEntry _entry(_indi PTR_DEREF GetModeCount());
-
     ArrayResize(_indi_value_buffer, _period);
 
     for (int i = _shift; i < (int)_shift + (int)_period; i++) {
-      // Getting value from single, selected buffer.
-      _indi_value_buffer[i - _shift] = _indi[i].GetValue<double>(_mode);
+      // Buffer is ordered newest-first, so index 0 holds the current bar.
+      _indi_value_buffer[i - _shift] = _at(i);
     }
 
-    double d;
-    double d_mul = 0.015 / _period;
-
-    double sp, d_buf, m_buf, cci;
-
-    sp = Indi_MA::SimpleMA(0, _period, _indi_value_buffer);
-    d = 0.0;
-
-    for (int j = 0; j < (int)_period; ++j) {
-      d += MathAbs(_indi_value_buffer[j] - sp);
-    }
-
-    d_buf = d * d_mul;
-    m_buf = _indi_value_buffer[0] - sp;
-
-    if (d_buf != 0.0)
-      cci = m_buf / d_buf;
-    else
-      cci = 0.0;
-
-    return cci;
+    return iCCIOnValues(_indi_value_buffer, _period);
   }
 
   /**
@@ -145,8 +156,14 @@ class Indi_CCI : public Indicator<IndiCCIParams> {
 #ifdef __MQL4__
     return ::iCCIOnArray(array, total, period, shift);
 #else
-    Indi_PriceFeeder indi_price_feeder(array);
-    return iCCIOnIndicator(&indi_price_feeder, NULL_STRING, PERIOD_CURRENT, period, /*unused*/ PRICE_OPEN, shift);
+    ARRAY(double, _values);
+    ArrayResize(_values, period);
+
+    for (int i = 0; i < period; i++) {
+      _values[i] = array[total - shift - 1 - i];
+    }
+
+    return iCCIOnValues(_values, period);
 #endif
   }
 
@@ -174,8 +191,8 @@ class Indi_CCI : public Indicator<IndiCCIParams> {
         break;
       case IDATA_ONCALCULATE:
         // @fixit Somehow shift isn't used neither in MT4 nor MT5.
-        _value = Indi_CCI::iCCIOnIndicator(GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
-                                           ToRelShift(_abs_shift) /* + iparams.shift*/);
+        _value = Indi_CCI::iCCIOnIndicator(THIS_PTR, GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
+                                           GetAppliedPrice(), ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.custom_indi_name, /* [ */ GetPeriod(),
@@ -184,9 +201,8 @@ class Indi_CCI : public Indicator<IndiCCIParams> {
       case IDATA_INDICATOR:
         ValidateSelectedDataSource();
 
-        // @fixit Somehow shift isn't used neither in MT4 nor MT5.
-        _value = Indi_CCI::iCCIOnIndicator(GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
-                                           ToRelShift(_abs_shift) /* + iparams.shift*/);
+        _value = Indi_CCI::iCCIOnIndicator(THIS_PTR, GetDataSource(), GetSymbol(), GetTf(), GetPeriod(),
+                                           GetAppliedPrice(), ToRelShift(_abs_shift));
         break;
       default:
         SetUserError(ERR_INVALID_PARAMETER);

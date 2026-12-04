@@ -136,8 +136,10 @@ class Indi_BWZT : public Indicator<IndiBWZTParams> {
     // Will return Indi_AO with the same candles source as _indi's.
     Indi_AO *_indi_ao = Indi_AO::GetCached(_indi);
 
-    return iBWZTOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _indi PTR_DEREF ToAbsShift(_rel_shift),
-                        INDI_BWZT_DATA_LIMIT, _cache, _indi_ac, _indi_ao);
+    // GetEntry() already adds the indicator's shift, so the relative shift is
+    // passed as-is (applying ToAbsShift() here would shift twice).
+    return iBWZTOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _rel_shift, INDI_BWZT_DATA_LIMIT, _cache,
+                        _indi_ac, _indi_ao);
   }
 
   /**

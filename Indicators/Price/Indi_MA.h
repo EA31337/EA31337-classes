@@ -150,8 +150,9 @@ class Indi_MA : public Indicator<IndiMAParams> {
                                int ma_period, int ma_shift,
                                ENUM_MA_METHOD ma_method,  // (MT4/MT5): MODE_SMA, MODE_EMA, MODE_SMMA, MODE_LWMA
                                ENUM_APPLIED_PRICE _ap, int shift = 0) {
-    // We need 1 bar more because MA methods assumes we have historic bars.
-    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_source, int(ma_period + ma_shift + shift + 1));
+    // MetaTrader emits the first MA value at bar index period - 1, so we need
+    // period bars (plus the requested shift) to be able to calculate it.
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_source, int(ma_period + ma_shift + shift));
     ValueStorage<double> *_data =
         (ValueStorage<double> *)_source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
     return iMAOnArray(PTR_TO_REF(_data), 0, ma_period, ma_shift, ma_method, shift, _target PTR_DEREF GetCache());

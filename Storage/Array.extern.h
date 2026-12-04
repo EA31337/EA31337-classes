@@ -80,16 +80,23 @@ bool ArrayReverse(ARRAY_REF(T, _array)) {
   return true;
 }
 
-template <typename T>
-int ArrayInitialize(ARRAY_REF(T, array), char value) {
-  Print("Not yet implemented: ", __FUNCTION__, " returns 0.");
-  return 0;
+template <typename T, typename V>
+int ArrayInitialize(ARRAY_REF(T, array), V value) {
+  // MetaTrader's dynamic arrays start zero-filled and ArrayInitialize() fills
+  // them with the given value. The native array is not zero-filled, so this
+  // must actually write the values.
+  for (int i = 0; i < ArraySize(array); ++i) {
+    array[i] = (T)value;
+  }
+  return ArraySize(array);
 }
 
-template <typename T, int size>
-int ArrayInitialize(FIXED_ARRAY_REF(T, array, size), char value) {
-  Print("Not yet implemented: ", __FUNCTION__, " returns 0.");
-  return 0;
+template <typename T, int size, typename V>
+int ArrayInitialize(FIXED_ARRAY_REF(T, array, size), V value) {
+  for (int i = 0; i < size; ++i) {
+    array[i] = (T)value;
+  }
+  return size;
 }
 
 template <typename T>

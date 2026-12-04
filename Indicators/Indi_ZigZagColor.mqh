@@ -83,7 +83,9 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_ICUSTOM | IDATA_ONCALCULATE; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_ICUSTOM | IDATA_ONCALCULATE | IDATA_INDICATOR;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
@@ -105,8 +107,10 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
                              ENUM_ZIGZAG_LINE _mode = ZIGZAG_BUFFER, int _rel_shift = 0) {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, INDI_ZIGZAG_COLOR_MIN_BARS);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_depth, _deviation, _backstep));
+    // GetEntry() already adds the indicator's shift, so the relative shift is
+    // passed as-is (applying ToAbsShift() here would shift twice).
     return iZigZagColorOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _depth, _deviation, _backstep, _mode,
-                               _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                               _rel_shift, _cache);
   }
 
   /**
@@ -130,7 +134,11 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
         _cache PTR_DEREF GetBuffer<double>(1), _cache PTR_DEREF GetBuffer<double>(2),
         _cache PTR_DEREF GetBuffer<double>(3), _cache PTR_DEREF GetBuffer<double>(4), _depth, _deviation, _backstep));
 
-    return _cache PTR_DEREF GetTailValue<double>(_mode, _abs_shift);
+    // The calculation buffers are peak, bottom, high map, low map and colour, while
+    // the indicator exposes only the peak, the bottom and the colour.
+    const int _buffer_index = _mode == 2 ? 4 : _mode;
+
+    return _cache PTR_DEREF GetTailValue<double>(_buffer_index, _abs_shift);
   }
 
   /**
@@ -148,46 +156,25 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
     int shift, back = 0, last_high_pos = 0, last_low_pos = 0;
     double val = 0, res = 0;
     double cur_low = 0, cur_high = 0, last_high = 0, last_low = 0;
-    // Initialize variables.
-    if (prev_calculated == 0) {
-      ArrayInitialize(ZigzagPeakBuffer, 0.0);
-      ArrayInitialize(ZigzagBottomBuffer, 0.0);
-      ArrayInitialize(HighMapBuffer, 0.0);
-      ArrayInitialize(LowMapBuffer, 0.0);
-      // Start calculation from bar number InpDepth.
-      start = InpDepth - 1;
-    }
-    if (prev_calculated > 0) {
-      // ZigZag was already calculated before.
-      i = rates_total - 1;
-      // Search for the third extremum from the last uncompleted bar.
-      while (extreme_counter < ExtRecalc && i > rates_total - 100) {
-        res = (ZigzagPeakBuffer[i] + ZigzagBottomBuffer[i]);
-        if (res != 0) extreme_counter++;
-        i--;
-      }
-      i++;
-      start = i;
-      // Type of extremum we search for.
-      if (LowMapBuffer[i] != 0) {
-        cur_low = LowMapBuffer[i].Get();
-        extreme_search = Peak;
-      } else {
-        cur_high = HighMapBuffer[i].Get();
-        extreme_search = Bottom;
-      }
-      // Clear indicator values.
-      for (i = start + 1; i < rates_total && !IsStopped(); i++) {
-        ZigzagPeakBuffer[i] = 0.0;
-        ZigzagBottomBuffer[i] = 0.0;
-        LowMapBuffer[i] = 0.0;
-        HighMapBuffer[i] = 0.0;
-      }
-    }
+    // The framework re-invokes Calculate() for every bar with prev_calculated set
+    // to the full bar count, so the incremental branch below would restart the
+    // extremum search in the middle of the history with a reset state and produce
+    // different results than a full run. The buffers are therefore always
+    // recalculated from scratch, which keeps the output independent of how many
+    // times Calculate() is called.
+    ArrayInitialize(ZigzagPeakBuffer, 0.0);
+    ArrayInitialize(ZigzagBottomBuffer, 0.0);
+    ArrayInitialize(HighMapBuffer, 0.0);
+    ArrayInitialize(LowMapBuffer, 0.0);
+    // The colour buffer is only written for the bars that carry an extremum, so
+    // it has to start zeroed (MetaTrader's dynamic buffers are zero-filled).
+    ArrayInitialize(ColorBuffer, 0.0);
+    // Start calculation from bar number InpDepth.
+    start = InpDepth - 1;
     // Search for high and low extremes.
     for (shift = start; shift < rates_total && !IsStopped(); shift++) {
       // Low.
-      val = Indi_ZigZag::Lowest(low, InpDepth, shift);
+      val = low[Indi_ZigZag::Lowest(low, InpDepth, shift)].Get();
       if (val == last_low)
         val = 0.0;
       else {
@@ -207,7 +194,7 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
       else
         LowMapBuffer[shift] = 0.0;
       // High.
-      val = Indi_ZigZag::Highest(high, InpDepth, shift);
+      val = high[Indi_ZigZag::Highest(high, InpDepth, shift)].Get();
       if (val == last_high)
         val = 0.0;
       else {
@@ -239,6 +226,11 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
     // Final selection of extreme points for ZigZag.
     for (shift = start; shift < rates_total && !IsStopped(); shift++) {
       res = 0.0;
+      // Every bar gets a value in all three output buffers, so the buffers stay
+      // as long as the price buffer (MetaTrader's dynamic buffers are zero-filled).
+      ZigzagPeakBuffer[shift] = 0.0;
+      ZigzagBottomBuffer[shift] = 0.0;
+      ColorBuffer[shift] = 0.0;
       switch (extreme_search) {
         case Extremum:
           if (last_low == 0 && last_high == 0) {
@@ -309,6 +301,7 @@ class Indi_ZigZagColor : public Indicator<IndiZigZagColorParams> {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
         _value = Indi_ZigZagColor::iZigZagColor(THIS_PTR, GetDepth(), GetDeviation(), GetBackstep(),
                                                 (ENUM_ZIGZAG_LINE)_mode, ToRelShift(_abs_shift));
         break;

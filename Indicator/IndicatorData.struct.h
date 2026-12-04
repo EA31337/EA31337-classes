@@ -126,10 +126,10 @@ struct IndicatorDataEntryValue {
     return Get<T>() < _value;
   }
   // Getters.
-  double GetDbl() { return value.vdbl; }
-  float GetFloat() { return value.vflt; }
-  int GetInt() { return value.vint; }
-  int64 GetLong() { return value.vlong; }
+  double GetDbl() { return GetDouble(); }
+  float GetFloat() { return (float)GetDouble(); }
+  int GetInt() { return (int)GetInt64(); }
+  int64 GetLong() { return GetInt64(); }
   template <typename T>
   void Get(T &_out) {
     _out = Get<T>();
@@ -140,13 +140,55 @@ struct IndicatorDataEntryValue {
     Get(_v);
     return _v;
   }
-  void Get(datetime &_out) { _out = (datetime)value.vlong; }
-  void Get(double &_out) { _out = value.vdbl; }
-  void Get(float &_out) { _out = value.vflt; }
-  void Get(int &_out) { _out = value.vint; }
-  void Get(unsigned int &_out) { _out = (unsigned int)value.vint; }
-  void Get(int64 &_out) { _out = value.vlong; }
-  void Get(uint64 &_out) { _out = (uint64)value.vint; }
+  void Get(datetime &_out) { _out = (datetime)GetInt64(); }
+  void Get(double &_out) { _out = GetDouble(); }
+  void Get(float &_out) { _out = (float)GetDouble(); }
+  void Get(int &_out) { _out = (int)GetInt64(); }
+  void Get(unsigned int &_out) { _out = (unsigned int)GetInt64(); }
+  void Get(int64 &_out) { _out = GetInt64(); }
+  void Get(uint64 &_out) { _out = (uint64)GetInt64(); }
+  /**
+   * Returns the stored value as a double.
+   *
+   * The value is stored in a union, so reading `vdbl` directly would
+   * reinterpret the bits of an integer (e.g. a candle's volume) as a double.
+   * The stored data type decides which member holds the value.
+   */
+  double GetDouble() {
+    switch (GetDataType()) {
+      case TYPE_FLOAT:
+        return (double)value.vflt;
+      case TYPE_INT:
+      case TYPE_UINT:
+        return (double)value.vint;
+      case TYPE_LONG:
+      case TYPE_ULONG:
+        return (double)value.vlong;
+      default:
+        return value.vdbl;
+    }
+  }
+  /**
+   * Returns the stored value as a 64-bit integer.
+   *
+   * The value is stored in a union, so reading `vlong` directly would pick up
+   * uninitialized upper bytes when the value was stored as a 32-bit integer
+   * (e.g. a candle's volume). The stored data type decides which member holds
+   * the value.
+   */
+  int64 GetInt64() {
+    switch (GetDataType()) {
+      case TYPE_DOUBLE:
+        return (int64)value.vdbl;
+      case TYPE_FLOAT:
+        return (int64)value.vflt;
+      case TYPE_INT:
+      case TYPE_UINT:
+        return (int64)value.vint;
+      default:
+        return value.vlong;
+    }
+  }
   // Setters.
   template <typename T>
   void Set(T _value) {

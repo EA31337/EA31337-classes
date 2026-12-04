@@ -52,8 +52,17 @@ class SerializerConversions {
     return string(includeQuotes ? "\"" : "") + IntegerToString(value) + (includeQuotes ? "\"" : "");
   }
 
+  static string ValueToString(unsigned int value, bool includeQuotes = false, bool escape = true,
+                              int _fp_precision = 8) {
+    return string(includeQuotes ? "\"" : "") + IntegerToString((int64)value) + (includeQuotes ? "\"" : "");
+  }
+
   static string ValueToString(int64 value, bool includeQuotes = false, bool escape = true, int _fp_precision = 8) {
     return string(includeQuotes ? "\"" : "") + IntegerToString(value) + (includeQuotes ? "\"" : "");
+  }
+
+  static string ValueToString(uint64 value, bool includeQuotes = false, bool escape = true, int _fp_precision = 8) {
+    return string(includeQuotes ? "\"" : "") + IntegerToString((int64)value) + (includeQuotes ? "\"" : "");
   }
 
   static string ValueToString(string value, bool includeQuotes = false, bool escape = true, int _fp_precision = 8) {
@@ -114,7 +123,16 @@ class SerializerConversions {
   }
   template <typename T>
   static string ValueToString(T value, bool includeQuotes = false, bool escape = true, int _fp_precision = 8) {
-    return StringFormat("%s%s%s", (includeQuotes ? "\"" : ""), value, (includeQuotes ? "\"" : ""));
+    // Generic fallback for types without a dedicated overload (e.g. enums).
+    // Note that passing the value straight to "%s" would make StringFormat()
+    // read it as a pointer, so the value is converted to text first.
+#ifdef __MQL__
+    return (includeQuotes ? "\"" : "") + IntegerToString((int64)value) + (includeQuotes ? "\"" : "");
+#else
+    std::ostringstream _stream;
+    _stream << value;
+    return (includeQuotes ? "\"" : "") + _stream.str() + (includeQuotes ? "\"" : "");
+#endif
   }
   static string UnescapeString(string value) {
     string output = "";

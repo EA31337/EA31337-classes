@@ -34,18 +34,25 @@ struct IndiPriceFeederParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
   ARRAY(double, price_data);
 
+  // Number of prices actually stored in `price_data`. The array may be larger
+  // than that, because `ArrayCopy()` rounds the allocation up to a reserve size.
+  int price_data_count;
+
   /**
    * Struct constructor.
    */
-  IndiPriceFeederParams(int _shift = 0) : IndicatorParams(INDI_PRICE_FEEDER) { shift = _shift; }
+  IndiPriceFeederParams(int _shift = 0) : IndicatorParams(INDI_PRICE_FEEDER), price_data_count(0) { shift = _shift; }
 
   /**
    * Struct constructor.
    *
    * @todo Use more modes (full OHCL).
    */
-  IndiPriceFeederParams(CONST_ARRAY_REF(double, _price_data), int _total = 0) : IndicatorParams(INDI_PRICE_FEEDER) {
-    ArrayCopy(price_data, _price_data, 0, 0, _total == 0 ? WHOLE_ARRAY : _total);
+  IndiPriceFeederParams(CONST_ARRAY_REF(double, _price_data), int _total = 0)
+      : IndicatorParams(INDI_PRICE_FEEDER), price_data_count(0) {
+    int _count = _total == 0 ? ArraySize(_price_data) : _total;
+    ArrayCopy(price_data, _price_data, 0, 0, _count);
+    price_data_count = _count;
   };
   IndiPriceFeederParams(IndiPriceFeederParams& _params) { THIS_REF = _params; };
 };
@@ -91,17 +98,21 @@ class Indi_PriceFeeder : public Indicator<IndiPriceFeederParams> {
   /**
    * Checks whether indicator has a valid value for a given shift.
    */
-  virtual bool HasValidEntry(int _shift = 0) { return _shift >= 0 && _shift < ArraySize(iparams.price_data); }
+  virtual bool HasValidEntry(int _shift = 0) { return _shift >= 0 && _shift < iparams.price_data_count; }
 
   /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
-    int data_size = ArraySize(iparams.price_data);
+    int data_size = iparams.price_data_count;
 
-    if (_abs_shift >= data_size || _abs_shift < 0) return DBL_MIN;
+    // GetEntry() passes the absolute shift (relative shift + iparams.shift), so
+    // it has to be converted back before indexing the price array.
+    int _rel_shift = ToRelShift(_abs_shift);
 
-    double _value = iparams.price_data[data_size - _abs_shift - 1];
+    if (_rel_shift >= data_size || _rel_shift < 0) return DBL_MIN;
+
+    double _value = iparams.price_data[data_size - _rel_shift - 1];
     return _value;
   }
 

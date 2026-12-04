@@ -238,7 +238,7 @@ class Indi_Alligator : public Indicator<IndiAlligatorParams> {
    * Checks if indicator entry values are valid.
    */
   virtual bool IsValidEntry(IndicatorDataEntry &_entry) override {
-    return !_entry.HasValue<double>(NULL) && !_entry.HasValue<double>(EMPTY_VALUE) && _entry.IsGt<double>(0);
+    return !_entry.HasValue<double>(0.0) && !_entry.HasValue<double>(EMPTY_VALUE) && _entry.IsGt<double>(0);
   }
 
   /* Class getters */

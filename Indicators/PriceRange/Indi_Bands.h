@@ -157,7 +157,7 @@ class Indi_Bands : public Indicator<IndiBandsParams> {
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_SHORT(_indi, _ap,
                                                         Util::MakeKey(_period, _deviation, _bands_shift, (int)_ap));
     return iBandsOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_SHORT, _period, _deviation, _bands_shift, _mode,
-                         _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                         _rel_shift, _cache);
   }
 
   static double iBandsOnArray(INDICATOR_CALCULATE_PARAMS_SHORT, int _period, double _deviation, int _bands_shift,

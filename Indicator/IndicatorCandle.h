@@ -230,7 +230,7 @@ class IndicatorCandle : public Indicator<TS> {
    *
    * If local history is empty (not loaded), function returns 0.
    */
-  int64 GetTickVolume(int _shift = 0) override { return GetVolume(); }
+  int64 GetTickVolume(int _shift = 0) override { return GetVolume(_shift); }
 
   /**
    * Returns the indicator's data entry.
