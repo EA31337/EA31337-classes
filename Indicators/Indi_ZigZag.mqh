@@ -53,7 +53,7 @@ struct IndiZigZagParams : IndicatorParams {
   unsigned int backstep;
   // Struct constructors.
   IndiZigZagParams(unsigned int _depth = 12, unsigned int _deviation = 5, unsigned int _backstep = 3, int _shift = 0)
-      : depth(_depth), deviation(_deviation), backstep(_backstep), IndicatorParams(INDI_ZIGZAG) {
+      : IndicatorParams(INDI_ZIGZAG), depth(_depth), deviation(_deviation), backstep(_backstep) {
     shift = _shift;
     SetCustomIndicatorName(INDI_ZIGZAG_PATH);
   };
@@ -386,7 +386,7 @@ class Indi_ZigZag : public Indicator<IndiZigZagParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -412,7 +412,7 @@ class Indi_ZigZag : public Indicator<IndiZigZagParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return _entry.values[0].Get<double>() != DBL_MAX && _entry.values[0].Get<double>() != EMPTY_VALUE;
   }
 

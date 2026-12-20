@@ -1352,7 +1352,7 @@ BufferStruct<IndicatorDataEntry> idata;
   /**
    * Returns the indicator's entry value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override = 0;
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override = 0;
 
   /**
    * Returns the shift of the maximum value over a specific number of periods depending on type.
@@ -1415,7 +1415,7 @@ BufferStruct<IndicatorDataEntry> idata;
   /**
    * Get name of the indicator.
    */
-  virtual string GetName() override { return EnumToString(GetType()); }
+  string GetName() override { return EnumToString(GetType()); }
 
   /**
    * Gets open price for a given, optional shift.
@@ -1433,7 +1433,7 @@ BufferStruct<IndicatorDataEntry> idata;
   /**
    * Gets OHLC price values.
    */
-  virtual BarOHLC GetOHLC(int _rel_shift = 0) override {
+  BarOHLC GetOHLC(int _rel_shift = 0) override {
     if (GetCandle() == THIS_PTR) {
       Alert(GetFullName(), " candle indicator must override ", __FUNCTION__, "()!");
       DebugBreak();
@@ -2207,12 +2207,12 @@ BufferStruct<IndicatorDataEntry> idata;
   /**
    * Converts relative shift into absolute one.
    */
-  virtual int ToAbsShift(int _rel_shift) override = 0;
+  int ToAbsShift(int _rel_shift) override = 0;
 
   /**
    * Converts absolute shift into relative one.
    */
-  virtual int ToRelShift(int _abs_shift) override = 0;
+  int ToRelShift(int _abs_shift) override = 0;
 
   /**
    * Loads and validates built-in indicators whose can be used as data source.

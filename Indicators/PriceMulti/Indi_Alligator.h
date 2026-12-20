@@ -199,7 +199,7 @@ class Indi_Alligator : public Indicator<IndiAlligatorParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
 #ifdef __MQL4__
     if (_mode == 0) {
@@ -237,7 +237,7 @@ class Indi_Alligator : public Indicator<IndiAlligatorParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) override {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return !_entry.HasValue<double>(0.0) && !_entry.HasValue<double>(EMPTY_VALUE) && _entry.IsGt<double>(0);
   }
 

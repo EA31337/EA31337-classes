@@ -36,7 +36,7 @@ struct IndiADXParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
   // Struct constructors.
   IndiADXParams(unsigned int _period = 14, ENUM_APPLIED_PRICE _ap = PRICE_TYPICAL, int _shift = 0)
-      : period(_period), applied_price(_ap), IndicatorParams(INDI_ADX) {
+      : IndicatorParams(INDI_ADX), period(_period), applied_price(_ap) {
     SetShift(_shift);
     if (custom_indi_name == "") {
       SetCustomIndicatorName("Examples\\ADX");

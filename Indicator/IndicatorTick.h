@@ -118,7 +118,7 @@ class IndicatorTick : public Indicator<TS> {
   /**
    * Updates time of the last tick. Called by EmitEntry() from the Tick indicator.
    */
-  virtual void UpdateLastTickTimeMs(int64 _time_ms) override {
+  void UpdateLastTickTimeMs(int64 _time_ms) override {
 #ifdef __debug_indicator__
     Print("Updating last tick time (sec): ", _time_ms / 1000, " for indicator ", this->GetFullName());
 #endif
@@ -195,7 +195,7 @@ class IndicatorTick : public Indicator<TS> {
   /**
    * Appends given entry into the history.
    */
-  virtual void AppendEntry(IndicatorDataEntry& entry) override {
+  void AppendEntry(IndicatorDataEntry& entry) override {
     // Appending tick into the history.
     history.GetItemProvider() PTR_DEREF OnTick(&history, entry.timestamp * 1000, (float)entry[0], (float)entry[1]);
   };

@@ -39,11 +39,11 @@ struct IndiOsMAParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
   // Struct constructors.
   IndiOsMAParams(int _efp = 12, int _esp = 26, int _sp = 9, ENUM_APPLIED_PRICE _ap = PRICE_CLOSE, int _shift = 0)
-      : ema_fast_period(_efp),
+      : IndicatorParams(INDI_OSMA),
+        ema_fast_period(_efp),
         ema_slow_period(_esp),
         signal_period(_sp),
-        applied_price(_ap),
-        IndicatorParams(INDI_OSMA) {
+        applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\OsMA");
   };

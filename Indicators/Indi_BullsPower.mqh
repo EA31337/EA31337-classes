@@ -37,7 +37,7 @@ struct IndiBullsPowerParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;  // (MT5): not used
   // Struct constructor.
   IndiBullsPowerParams(unsigned int _period = 13, ENUM_APPLIED_PRICE _ap = PRICE_CLOSE, int _shift = 0)
-      : period(_period), applied_price(_ap), IndicatorParams(INDI_BULLS) {
+      : IndicatorParams(INDI_BULLS), period(_period), applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\Bulls");
   };

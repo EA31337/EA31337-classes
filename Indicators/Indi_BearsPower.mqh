@@ -37,7 +37,7 @@ struct IndiBearsPowerParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
   // Struct constructors.
   IndiBearsPowerParams(unsigned int _period = 13, ENUM_APPLIED_PRICE _ap = PRICE_CLOSE, int _shift = 0)
-      : period(_period), applied_price(_ap), IndicatorParams(INDI_BEARS) {
+      : IndicatorParams(INDI_BEARS), period(_period), applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\Bears");
   };

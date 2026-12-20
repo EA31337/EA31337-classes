@@ -83,7 +83,7 @@ class Indi_WPR : public Indicator<IndiWPRParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) override { return _entry.IsWithinRange(-100.0, 0.0); }
+  bool IsValidEntry(IndicatorDataEntry &_entry) override { return _entry.IsWithinRange(-100.0, 0.0); }
 
   /**
    * Calculates the Larry Williams' Percent Range and returns its value.
@@ -177,7 +177,7 @@ class Indi_WPR : public Indicator<IndiWPRParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:

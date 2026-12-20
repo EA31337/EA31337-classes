@@ -67,7 +67,7 @@ struct IndiIchimokuParams : IndicatorParams {
   unsigned int senkou_span_b;
   // Struct constructors.
   IndiIchimokuParams(unsigned int _ts = 9, unsigned int _ks = 26, unsigned int _ss_b = 52, int _shift = 0)
-      : tenkan_sen(_ts), kijun_sen(_ks), senkou_span_b(_ss_b), IndicatorParams(INDI_ICHIMOKU) {
+      : IndicatorParams(INDI_ICHIMOKU), tenkan_sen(_ts), kijun_sen(_ks), senkou_span_b(_ss_b) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\Ichimoku");
   };
@@ -263,7 +263,7 @@ class Indi_Ichimoku : public Indicator<IndiIchimokuParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -313,7 +313,7 @@ class Indi_Ichimoku : public Indicator<IndiIchimokuParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return Indicator<IndiIchimokuParams>::IsValidEntry(_entry) && _entry.IsGt<double>(0);
   }
 

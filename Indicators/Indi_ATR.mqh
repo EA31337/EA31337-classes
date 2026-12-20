@@ -33,7 +33,7 @@
 struct IndiATRParams : IndicatorParams {
   unsigned int period;
   // Struct constructors.
-  IndiATRParams(unsigned int _period = 14, int _shift = 0) : period(_period), IndicatorParams(INDI_ATR) {
+  IndiATRParams(unsigned int _period = 14, int _shift = 0) : IndicatorParams(INDI_ATR), period(_period) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\ATR");
   };

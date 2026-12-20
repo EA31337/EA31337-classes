@@ -38,11 +38,11 @@ struct WebRequestParams {
   string cookie;
   string referer;
   int timeout;
-  WebRequestParams(string _m, string _u, string _h = NULL, int _t = 500)
+  WebRequestParams(string _m, string _u, string _h = NULL_STRING, int _t = 500)
       : method(_m), url(_u), headers(_h), timeout(_t){};
-  WebRequestParams(string _m, string _u, string _c, string _r = NULL, int _t = 500)
+  WebRequestParams(string _m, string _u, string _c, string _r = NULL_STRING, int _t = 500)
       : method(_m), url(_u), cookie(_c), referer(_r), timeout(_t){};
-  WebRequestParams(string _u, string _h = NULL, int _t = 500) : method("GET"), url(_u), headers(_h), timeout(_t){};
+  WebRequestParams(string _u, string _h = NULL_STRING, int _t = 500) : method("GET"), url(_u), headers(_h), timeout(_t){};
 };
 
 struct WebRequestResult {

@@ -51,6 +51,8 @@ struct DatabaseTableColumnEntry {
         return "LONG";
       case TYPE_STRING:
         return "TEXT";
+      default:
+        break;
     }
     return "UNKNOWN";
   }
@@ -99,7 +101,7 @@ struct DbSymbolInfoEntry : public SymbolInfoEntry {
   // Constructors.
   DbSymbolInfoEntry() { DefineSchema(); }
   DbSymbolInfoEntry(const DbSymbolInfoEntry &r) { schema = r.schema; }
-  DbSymbolInfoEntry(const MqlTick &_tick, const string _symbol = NULL) : SymbolInfoEntry(_tick, _symbol) {
+  DbSymbolInfoEntry(const MqlTick &_tick, const string _symbol = NULL_STRING) : SymbolInfoEntry(_tick, _symbol) {
     DefineSchema();
   }
   // Methods.

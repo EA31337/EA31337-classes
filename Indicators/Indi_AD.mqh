@@ -87,7 +87,7 @@ class Indi_AD : public Indicator<IndiADParams> {
    * - https://docs.mql4.com/indicators/iad
    * - https://www.mql5.com/en/docs/indicators/iad
    */
-  static double iAD(string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
+  static double iAD(string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
                     IndicatorData *_obj = NULL) {
 #ifdef __MQL__
 #ifdef __MQL4__

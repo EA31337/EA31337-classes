@@ -108,7 +108,7 @@ class Indi_BWMFI : public Indicator<IndiBWIndiMFIParams> {
    * - https://docs.mql4.com/indicators/ibwmfi
    * - https://www.mql5.com/en/docs/indicators/ibwmfi
    */
-  static double iBWMFI(string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
+  static double iBWMFI(string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
                        ENUM_BWMFI_BUFFER _mode = BWMFI_BUFFER, IndicatorData *_obj = NULL) {
 #ifdef __MQL__
 #ifdef __MQL4__

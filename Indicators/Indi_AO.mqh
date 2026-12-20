@@ -96,7 +96,7 @@ class Indi_AO : public Indicator<IndiAOParams> {
    * - https://docs.mql4.com/indicators/iao
    * - https://www.mql5.com/en/docs/indicators/iao
    */
-  static double iAO(string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0, int _mode = 0,
+  static double iAO(string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0, int _mode = 0,
                     IndicatorData *_obj = NULL) {
 #ifdef __MQL__
 #ifdef __MQL4__

@@ -67,7 +67,7 @@ class ChartMt : public ChartBase {
   /**
    * Returns time of the bar with a given shift.
    */
-  virtual datetime GetBarTime(int _rel_shift = 0) override {
+  datetime GetBarTime(int _rel_shift = 0) override {
     datetime _time = ::iTime(GetSymbol(), GetTf(), _rel_shift);
 
     if (_LastError != ERR_NO_ERROR) {
@@ -81,7 +81,7 @@ class ChartMt : public ChartBase {
   /**
    * Returns the number of bars on the chart.
    */
-  virtual int GetBars() override {
+  int GetBars() override {
 #ifdef __MQL4__
     // In MQL4, for the current chart, the information about the amount of bars is in the Bars predefined variable.
     return ::iBars(GetSymbol(), GetTf());
@@ -95,7 +95,7 @@ class ChartMt : public ChartBase {
    *
    * Returns the index of the bar which covers the specified time.
    */
-  virtual int GetBarShift(datetime _time, bool _exact = false) override {
+  int GetBarShift(datetime _time, bool _exact = false) override {
     int _bar_shift;
 #ifdef __MQL4__
     _bar_shift = ::iBarShift(GetTf(), _time, _exact);
@@ -142,7 +142,7 @@ class ChartMt : public ChartBase {
   /**
    * Returns the shift of the maximum value over a specific number of periods depending on type.
    */
-  virtual int GetHighest(int type, int _count = WHOLE_ARRAY, int _start = 0) override {
+  int GetHighest(int type, int _count = WHOLE_ARRAY, int _start = 0) override {
     int _highest = ::iHighest(GetSymbol(), GetTf(), (ENUM_SERIESMODE)type, _count, _start);
 
     if (_LastError != ERR_NO_ERROR) {
@@ -157,7 +157,7 @@ class ChartMt : public ChartBase {
   /**
    * Returns the shift of the minimum value over a specific number of periods depending on type.
    */
-  virtual int GetLowest(int type, int _count = WHOLE_ARRAY, int _start = 0) override {
+  int GetLowest(int type, int _count = WHOLE_ARRAY, int _start = 0) override {
     int _lowest = ::iLowest(GetSymbol(), GetTf(), (ENUM_SERIESMODE)type, _count, _start);
 
     if (_LastError != ERR_NO_ERROR) {
@@ -174,7 +174,7 @@ class ChartMt : public ChartBase {
    *
    * In case of error, check it via GetLastError().
    */
-  virtual double GetPeakPrice(int _bars, int _mode, int _index) override {
+  double GetPeakPrice(int _bars, int _mode, int _index) override {
     int _ibar = -1;
     // @todo: Add symbol parameter.
     double _peak_price = GetOpen(0);
@@ -193,7 +193,7 @@ class ChartMt : public ChartBase {
   /**
    * Returns the current price value given applied price type, symbol and timeframe.
    */
-  virtual double GetPrice(ENUM_APPLIED_PRICE _ap, int _shift = 0) override {
+  double GetPrice(ENUM_APPLIED_PRICE _ap, int _shift = 0) override {
     switch (_ap) {
       case PRICE_OPEN:
         return ::iOpen(GetSymbol(), GetTf(), _shift);
@@ -214,7 +214,7 @@ class ChartMt : public ChartBase {
    *
    * If local history is empty (not loaded), function returns 0.
    */
-  virtual int64 GetVolume(int _shift = 0) override { return ::iVolume(GetSymbol(), GetTf(), _shift); }
+  int64 GetVolume(int _shift = 0) override { return ::iVolume(GetSymbol(), GetTf(), _shift); }
 };
 
 #endif

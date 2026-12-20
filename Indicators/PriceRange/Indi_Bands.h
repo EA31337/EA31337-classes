@@ -268,7 +268,7 @@ class Indi_Bands : public Indicator<IndiBandsParams> {
    * Note that in MQL5 Applied Price must be passed as the last parameter
    * (before mode and shift).
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = BAND_BASE, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode = BAND_BASE, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -295,7 +295,7 @@ class Indi_Bands : public Indicator<IndiBandsParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) override {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return !_entry.HasValue((double)NULL) && !_entry.HasValue(EMPTY_VALUE) && _entry.IsGt<double>(0) &&
            _entry.values[(int)BAND_LOWER].GetDbl() < _entry.values[(int)BAND_UPPER].GetDbl();
   }
@@ -303,7 +303,7 @@ class Indi_Bands : public Indicator<IndiBandsParams> {
   /**
    * Provides built-in indicators whose can be used as data source.
    */
-  virtual IndicatorData *FetchDataSource(ENUM_INDICATOR_TYPE _id) override {
+  IndicatorData *FetchDataSource(ENUM_INDICATOR_TYPE _id) override {
     IndicatorData *_result = NULL;
     if (_id == INDI_BANDS) {
       IndiBandsParams bands_params;

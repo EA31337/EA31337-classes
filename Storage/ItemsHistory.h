@@ -88,7 +88,7 @@ class ItemsHistoryItemProvider : public Dynamic {
   /**
    * Returns information about item provider.
    */
-  virtual string const ToString() override { return "Abstract items history item provider."; }
+  string const ToString() override { return "Abstract items history item provider."; }
 };
 
 /**

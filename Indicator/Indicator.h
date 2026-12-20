@@ -622,7 +622,7 @@ class Indicator : public IndicatorData {
   /**
    * Whether we can and have to select mode when specifying data source.
    */
-  virtual bool IsDataSourceModeSelectable() override { return true; }
+  bool IsDataSourceModeSelectable() override { return true; }
 
   /**
    * Checks if indicator entry is valid.
@@ -810,7 +810,7 @@ class Indicator : public IndicatorData {
   /**
    * Update indicator.
    */
-  virtual bool Update() override {
+  bool Update() override {
     // @todo
     return false;
   };

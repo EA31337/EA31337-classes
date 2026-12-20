@@ -33,7 +33,7 @@
 struct IndiRVIParams : IndicatorParams {
   unsigned int period;
   // Struct constructors.
-  IndiRVIParams(unsigned int _period = 10, int _shift = 0) : period(_period), IndicatorParams(INDI_RVI) {
+  IndiRVIParams(unsigned int _period = 10, int _shift = 0) : IndicatorParams(INDI_RVI), period(_period) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\RVI");
   };
@@ -83,7 +83,7 @@ class Indi_RVI : public Indicator<IndiRVIParams> {
    * - https://www.mql5.com/en/docs/indicators/irvi
    */
   static double iRVI(
-      string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, unsigned int _period = 10,
+      string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, unsigned int _period = 10,
       ENUM_SIGNAL_LINE _mode = LINE_MAIN,  // (MT4/MT5): 0 - MODE_MAIN/MAIN_LINE, 1 - MODE_SIGNAL/SIGNAL_LINE
       int _shift = 0, IndicatorData *_obj = NULL) {
 #ifdef __MQL__

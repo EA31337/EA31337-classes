@@ -2186,4 +2186,14 @@ HistorySelect(0, TimeCurrent()); // Select history for access.
     return SerializerNodeObject;
   }
 };
+
+#ifdef __EMSCRIPTEN__
+  #include <emscripten.h>
+  #include <emscripten/bind.h>
+
+EMSCRIPTEN_BINDINGS(Trade) {
+  emscripten::class_<Trade>("Trade").function("IsValid", &Trade::IsValid);
+}
+#endif
+
 #endif  // TRADE_MQH

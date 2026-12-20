@@ -77,15 +77,15 @@ struct IndiGatorParams : IndicatorParams {
   // Struct constructors.
   IndiGatorParams(int _jp = 13, int _js = 8, int _tp = 8, int _ts = 5, int _lp = 5, int _ls = 3,
                   ENUM_MA_METHOD _mm = MODE_SMMA, ENUM_APPLIED_PRICE _ap = PRICE_MEDIAN, int _shift = 0)
-      : jaw_period(_jp),
+      : IndicatorParams(INDI_GATOR),
+        jaw_period(_jp),
         jaw_shift(_js),
         teeth_period(_tp),
         teeth_shift(_ts),
         lips_period(_lp),
         lips_shift(_ls),
         ma_method(_mm),
-        applied_price(_ap),
-        IndicatorParams(INDI_GATOR) {
+        applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\Gator");
   };

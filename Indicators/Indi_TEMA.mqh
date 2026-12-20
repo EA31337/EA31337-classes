@@ -170,7 +170,7 @@ class Indi_TEMA : public Indicator<IndiTEMAParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -200,7 +200,7 @@ class Indi_TEMA : public Indicator<IndiTEMAParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return !_entry.HasValue<double>(0.0) && !_entry.HasValue<double>(EMPTY_VALUE);
   }
 

@@ -83,15 +83,15 @@ struct EAParams {
 
   // Struct special methods.
   EAParams(string _name = __FILE__, ENUM_LOG_LEVEL _ll = V_INFO, uint64 _magic = 0)
-      : author("unknown"),
-        data_store(EA_DATA_STORE_NONE),
-        flags(EA_PARAM_FLAG_NONE),
-        risk_margin_max(5),
-        name(_name),
+      : risk_margin_max(5),
+        author("unknown"),
         desc("..."),
-        signal_filter(EA_PARAM_SIGNAL_FILTER_NONE),
+        name(_name),
         symbol(_Symbol),
         ver("v1.00"),
+        flags(EA_PARAM_FLAG_NONE),
+        signal_filter(EA_PARAM_SIGNAL_FILTER_NONE),
+        data_store(EA_DATA_STORE_NONE),
         log_level(_ll),
         chart_info_freq(0) {}
   // Flag methods.
@@ -188,10 +188,15 @@ struct EAParams {
       case EA_PARAM_PROP_SYMBOL:
         symbol = (string)_value;
         return;
+      case EA_PARAM_PROP_FLAGS:
+        flags = (unsigned int)_value;
+        return;
       // case EA_PARAM_TASK_ENTRY: SetTaskEntry(_value); return;
       case EA_PARAM_PROP_VER:
         ver = (string)_value;
         return;
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
   }
@@ -290,6 +295,8 @@ struct EAState {
       */
       case EA_STATE_PROP_NEW_PERIODS:
         return (T)new_periods;
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
     return (T)WRONG_VALUE;
@@ -310,6 +317,8 @@ struct EAState {
       case EA_STATE_PROP_NEW_PERIODS:
         new_periods = (unsigned int)_value;
         return;
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
   }

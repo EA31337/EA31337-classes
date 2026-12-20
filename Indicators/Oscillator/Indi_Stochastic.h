@@ -219,7 +219,7 @@ class Indi_Stochastic : public Indicator<IndiStochParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = LINE_MAIN, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode = LINE_MAIN, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -244,7 +244,7 @@ class Indi_Stochastic : public Indicator<IndiStochParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) override { return _entry.IsWithinRange<double>(0, 101); }
+  bool IsValidEntry(IndicatorDataEntry &_entry) override { return _entry.IsWithinRange<double>(0, 101); }
 
   /* Getters */
 

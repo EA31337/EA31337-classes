@@ -49,12 +49,12 @@ class AppliedPriceValueStorage : public HistoryValueStorage<double> {
    * Constructor.
    */
   AppliedPriceValueStorage(IndicatorBase *_indi_candle, ENUM_APPLIED_PRICE _ap = PRICE_OPEN)
-      : ap(_ap), HistoryValueStorage(_indi_candle) {}
+      : HistoryValueStorage(_indi_candle), ap(_ap) {}
 
   /**
    * Copy constructor.
    */
-  AppliedPriceValueStorage(AppliedPriceValueStorage &_r) : ap(_r.ap), HistoryValueStorage(_r.indi_candle.Ptr()) {}
+  AppliedPriceValueStorage(AppliedPriceValueStorage &_r) : HistoryValueStorage(_r.indi_candle.Ptr()), ap(_r.ap) {}
 
   /**
    * Fetches value from a given shift. Takes into consideration as-series flag.
@@ -80,6 +80,8 @@ class AppliedPriceValueStorage : public HistoryValueStorage<double> {
     return 0.0;
   }
 
+  using HistoryValueStorage<double>::Fetch;
+
   double Fetch(ENUM_APPLIED_PRICE _ap, int _rel_shift) {
     return indi_candle REF_DEREF GetPrice(_ap, RealShift(_rel_shift));
   }
@@ -101,6 +103,8 @@ class AppliedPriceValueStorage : public HistoryValueStorage<double> {
         return (_high.Fetch(_shift) + _low.Fetch(_shift) + _close.Fetch(_shift)) / 3;
       case PRICE_WEIGHTED:
         return (_high.Fetch(_shift) + _low.Fetch(_shift) + 2 * _close.Fetch(_shift)) / 4;
+      default:
+        break;
     }
     Alert("Wrong applied price for ValueStorage-based iPrice()!");
     DebugBreak();

@@ -36,7 +36,7 @@ struct IndiMFIParams : IndicatorParams {
   ENUM_APPLIED_VOLUME applied_volume;  // Ignored in MT4.
   // Struct constructors.
   IndiMFIParams(unsigned int _ma_period = 14, ENUM_APPLIED_VOLUME _av = VOLUME_TICK, int _shift = 0)
-      : ma_period(_ma_period), applied_volume(_av), IndicatorParams(INDI_MFI) {
+      : IndicatorParams(INDI_MFI), ma_period(_ma_period), applied_volume(_av) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\MFI");
   };

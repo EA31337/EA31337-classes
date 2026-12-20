@@ -43,45 +43,47 @@ class Trade;
 
 // Defines.
 // Primary inputs.
-#ifdef __input__
-  #define INPUT input
-  #ifndef __MQL4__
-    #define INPUT_GROUP(name) input group #name
+#ifndef __cplusplus
+  #ifdef __input__
+    #define INPUT input
+    #ifndef __MQL4__
+      #define INPUT_GROUP(name) input group #name
+    #else
+      #define INPUT_GROUP(name) static input string;  // #name
+    #endif
   #else
-    #define INPUT_GROUP(name) static input string;  // #name
+    #define INPUT static
+    #define INPUT_GROUP(name) static string
   #endif
-#else
-  #define INPUT static
-  #define INPUT_GROUP(name) static string
-#endif
-// Secondary inputs.
-#ifdef __input2__
-  #define INPUT2 input
-  #ifndef __MQL4__
-    #define INPUT2_GROUP(name) input group #name
+  // Secondary inputs.
+  #ifdef __input2__
+    #define INPUT2 input
+    #ifndef __MQL4__
+      #define INPUT2_GROUP(name) input group #name
+    #else
+      #define INPUT2_GROUP(name) static input string;  // #name
+    #endif
   #else
-    #define INPUT2_GROUP(name) static input string;  // #name
+    #define INPUT2 static
+    #define INPUT2_GROUP(name) static string
   #endif
-#else
-  #define INPUT2 static
-  #define INPUT2_GROUP(name) static string
-#endif
-// Tertiary inputs.
-#ifdef __input3__
-  #define INPUT3 input
-  #ifndef __MQL4__
-    #define INPUT3_GROUP(name) input group #name
+  // Tertiary inputs.
+  #ifdef __input3__
+    #define INPUT3 input
+    #ifndef __MQL4__
+      #define INPUT3_GROUP(name) input group #name
+    #else
+      #define INPUT3_GROUP(name) static input string;  // #name
+    #endif
   #else
-    #define INPUT3_GROUP(name) static input string;  // #name
+    #define INPUT3 static
+    #define INPUT3_GROUP(name) static string
   #endif
-#else
-  #define INPUT3 static
-  #define INPUT3_GROUP(name) static string
-#endif
-#ifdef __optimize__
-  #define OINPUT input
-#else
-  #define OINPUT static
+  #ifdef __optimize__
+    #define OINPUT input
+  #else
+    #define OINPUT static
+  #endif
 #endif
 
 /**
@@ -125,7 +127,7 @@ class Strategy : public Taskable<DataParamEntry> {
    * Class constructor.
    */
   Strategy(StgParams &_sparams, TradeParams &_tparams, IndicatorData *_indi_source, string _name = "")
-      : sparams(_sparams), trade(new Trade(_tparams, _indi_source)), indi_source(_indi_source) {
+      : sparams(_sparams), indi_source(_indi_source), trade(new Trade(_tparams, _indi_source)) {
     // Initialize variables.
     name = _name;
     MqlTick _tick;
@@ -141,8 +143,9 @@ class Strategy : public Taskable<DataParamEntry> {
     // UpdateOrderStats(EA_STATS_MONTHLY);
     // UpdateOrderStats(EA_STATS_TOTAL);
 
-    // Call strategy's OnInit method.
-    Strategy::OnInit();
+    // Note that from now, the virtual `OnInit()` method should be called after construction of the strategy instance.
+    // It cannot be called here because calling virtual methods from a constructor does not behave as expected in C++.
+    // Note that E.g., `EA::StrategyAdd()` method already calls the `OnInit()` method after constructing the strategy instance.
   }
 
   Log *GetLogger() { return GET_PTR(logger); }
@@ -195,6 +198,8 @@ class Strategy : public Taskable<DataParamEntry> {
         break;
       case ORDER_TYPE_SELL:
         _result = _tvalue < -sparams.trend_threshold;
+        break;
+      default:
         break;
     }
     return _result;
@@ -300,7 +305,7 @@ class Strategy : public Taskable<DataParamEntry> {
   /**
    * Get strategy's ID.
    */
-  virtual int64 GetId() { return sparams.id; }
+  int64 GetId() override { return sparams.id; }
 
   /**
    * Get strategy's signal open method.
@@ -532,6 +537,8 @@ class Strategy : public Taskable<DataParamEntry> {
         _result = _h8;
         break;
       }
+      default:
+        break;
     }
   }
 
@@ -1198,7 +1205,7 @@ class Strategy : public Taskable<DataParamEntry> {
   /**
    * Checks a condition.
    */
-  virtual bool Check(const TaskConditionEntry &_entry) {
+  bool Check(const TaskConditionEntry &_entry) override {
     bool _result = false;
     switch (_entry.GetId()) {
       case STRAT_COND_IS_ENABLED:
@@ -1225,7 +1232,7 @@ class Strategy : public Taskable<DataParamEntry> {
   /**
    * Gets a copy of structure.
    */
-  virtual DataParamEntry Get(const TaskGetterEntry &_entry) {
+  DataParamEntry Get(const TaskGetterEntry &_entry) override {
     DataParamEntry _result;
     switch (_entry.GetId()) {
       default:
@@ -1237,7 +1244,7 @@ class Strategy : public Taskable<DataParamEntry> {
   /**
    * Runs an action.
    */
-  virtual bool Run(const TaskActionEntry &_entry) {
+  bool Run(const TaskActionEntry &_entry) override {
     bool _result = false;
     switch (_entry.GetId()) {
       case STRAT_ACTION_DISABLE:
@@ -1264,7 +1271,7 @@ class Strategy : public Taskable<DataParamEntry> {
   /**
    * Sets an entry value.
    */
-  virtual bool Set(const TaskSetterEntry &_entry, const DataParamEntry &_entry_value) {
+  bool Set(const TaskSetterEntry &_entry, const DataParamEntry &_entry_value) override {
     bool _result = false;
     switch (_entry.GetId()) {
       // _entry_value.GetValue()
@@ -1285,4 +1292,18 @@ class Strategy : public Taskable<DataParamEntry> {
     return SerializerNodeObject;
   }
 };
+
+#ifdef __EMSCRIPTEN__
+  #include <emscripten.h>
+  #include <emscripten/bind.h>
+
+EMSCRIPTEN_BINDINGS(Strategy) {
+  emscripten::class_<Strategy>("Strategy")
+      .function("OnInit", &Strategy::OnInit)
+      .function("GetName", &Strategy::GetName)
+      .function("SetName", &Strategy::SetName)
+      .function("SetIndicator", &Strategy::SetIndicator, emscripten::allow_raw_pointers());
+}
+#endif
+
 #endif  // STRATEGY_H

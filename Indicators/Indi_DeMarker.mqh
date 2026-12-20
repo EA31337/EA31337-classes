@@ -33,7 +33,7 @@
 struct IndiDeMarkerParams : IndicatorParams {
   unsigned int period;
   // Struct constructors.
-  IndiDeMarkerParams(unsigned int _period = 14, int _shift = 0) : period(_period), IndicatorParams(INDI_DEMARKER) {
+  IndiDeMarkerParams(unsigned int _period = 14, int _shift = 0) : IndicatorParams(INDI_DEMARKER), period(_period) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\DeMarker");
   };

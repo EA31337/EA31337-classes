@@ -186,7 +186,7 @@ class Indi_BWZT : public Indicator<IndiBWZTParams> {
   /**
    * Provides built-in indicators whose can be used as data source.
    */
-  virtual IndicatorData *FetchDataSource(ENUM_INDICATOR_TYPE _id) override {
+  IndicatorData *FetchDataSource(ENUM_INDICATOR_TYPE _id) override {
     switch (_id) {
       case INDI_AC:
         return iparams.indi_ac.Ptr();

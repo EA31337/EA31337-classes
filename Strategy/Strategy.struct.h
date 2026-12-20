@@ -79,14 +79,13 @@ struct StgParams {
   ENUM_LOG_LEVEL log_level;        // Log verbosity level.
   // Constructor.
   StgParams()
-      : id(rand()),
-        is_enabled(true),
+      : is_enabled(true),
         is_suspended(false),
         is_boosted(true),
+        weight(0),
         order_close_time(0),
         order_close_loss(0.0f),
         order_close_profit(0.0f),
-        weight(0),
         signal_open_method(0),
         signal_open_level(0),
         signal_open_filter_method(0),
@@ -102,41 +101,40 @@ struct StgParams {
         price_stop_level(0),
         tick_filter_method(0),
         trend_threshold(0.4f),
-        log_level(V_INFO),
         lot_size(0),
         lot_size_factor(1.0),
         max_risk(1.0),
         max_spread(0.0),
-        shift(0),
         tp_max(0),
         sl_max(0),
         type(0),
-        refresh_time(0) {}
+        id(rand()),
+        refresh_time(0),
+        shift(0),
+        log_level(V_INFO) {}
   StgParams(int _som, int _sofm, float _sol, int _sob, int _scm, int _scfm, float _scl, int _psm, float _psl, int _tfm,
             float _ms, short _s = 0)
-      : id(rand()),
-        log_level(V_INFO),
+      : is_enabled(true),
+        is_suspended(false),
+        is_boosted(true),
+        weight(0),
+        order_close_time(0),
         order_close_loss(0.0f),
         order_close_profit(0.0f),
-        order_close_time(0),
         signal_open_method(_som),
-        signal_open_filter_method(_sofm),
         signal_open_level(_sol),
+        signal_open_filter_method(_sofm),
+        signal_open_filter_time(0),
         signal_open_boost(_sob),
         signal_close_method(_scm),
+        signal_close_level(_scl),
         signal_close_filter_method(_scfm),
         signal_close_filter_time(0),
-        signal_close_level(_scl),
         price_profit_method(_psm),
         price_profit_level(_psl),
         price_stop_method(_psm),
         price_stop_level(_psl),
         tick_filter_method(_tfm),
-        shift(_s),
-        is_enabled(true),
-        is_suspended(false),
-        is_boosted(true),
-        weight(0),
         lot_size(0),
         lot_size_factor(1.0),
         max_risk(1.0),
@@ -144,7 +142,10 @@ struct StgParams {
         tp_max(0),
         sl_max(0),
         type(0),
-        refresh_time(0) {}
+        id(rand()),
+        refresh_time(0),
+        shift(_s),
+        log_level(V_INFO) {}
   StgParams(const StgParams &_stg_params) { THIS_REF = _stg_params; }
   // Deconstructor.
   ~StgParams() {}
@@ -205,6 +206,10 @@ struct StgParams {
         return (T)type;
       case STRAT_PARAM_WEIGHT:
         return (T)weight;
+      case STRAT_PARAM_TF:
+        return (T)tf.GetTf();
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
     return WRONG_VALUE;
@@ -295,6 +300,11 @@ struct StgParams {
       case STRAT_PARAM_WEIGHT:  // Weight
         weight = (float)_value;
         return;
+      case STRAT_PARAM_TF:  // Timeframe
+        tf.SetTf((ENUM_TIMEFRAMES)_value);
+        return;
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
   }

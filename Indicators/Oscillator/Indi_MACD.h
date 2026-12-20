@@ -226,7 +226,7 @@ class Indi_MACD : public Indicator<IndiMACDParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = LINE_MAIN, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode = LINE_MAIN, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -251,7 +251,7 @@ class Indi_MACD : public Indicator<IndiMACDParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) override { return !_entry.HasValue<double>(DBL_MAX); }
+  bool IsValidEntry(IndicatorDataEntry &_entry) override { return !_entry.HasValue<double>(DBL_MAX); }
 
   /* Getters */
 

@@ -50,7 +50,7 @@ struct IndiDEMAParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
   // Struct constructors.
   IndiDEMAParams(unsigned int _period = 14, int _ma_shift = 0, ENUM_APPLIED_PRICE _ap = PRICE_CLOSE, int _shift = 0)
-      : period(_period), ma_shift(_ma_shift), applied_price(_ap), IndicatorParams(INDI_DEMA) {
+      : IndicatorParams(INDI_DEMA), ma_shift(_ma_shift), period(_period), applied_price(_ap) {
     SetCustomIndicatorName("Examples\\DEMA");
     SetShift(_shift);
     if (custom_indi_name == "") {
@@ -190,7 +190,7 @@ class Indi_DEMA : public Indicator<IndiDEMAParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
 
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
@@ -217,6 +217,8 @@ class Indi_DEMA : public Indicator<IndiDEMAParams> {
         _value = Indi_DEMA::iDEMAOnIndicator(THIS_PTR, /*[*/ GetPeriod(), GetMAShift(), GetAppliedPrice() /*]*/,
                                              _mode, ToRelShift(_abs_shift));
         break;
+      default:
+        SetUserError(ERR_INVALID_PARAMETER);
     }
     return _value;
   }
@@ -224,7 +226,7 @@ class Indi_DEMA : public Indicator<IndiDEMAParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return Indicator<IndiDEMAParams>::IsValidEntry(_entry) && _entry.IsGt<double>(0) && _entry.IsLt<double>(DBL_MAX);
   }
 

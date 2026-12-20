@@ -216,7 +216,7 @@ class Redis : public Object {
   /**
    * Returns string-based variable, default value or NULL.
    */
-  string GetString(const string _key, string _default = NULL) {
+  string GetString(const string _key, string _default = NULL_STRING) {
     string result = Command("GET " + SerializerConversions::ValueToString(_key, true));
 
     if (result == NULL_STRING) return _default;

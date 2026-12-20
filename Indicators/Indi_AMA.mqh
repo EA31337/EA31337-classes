@@ -41,12 +41,12 @@ struct IndiAMAParams : IndicatorParams {
   // Struct constructor.
   IndiAMAParams(int _period = 10, int _fast_period = 2, int _slow_period = 30, int _ama_shift = 0,
                 ENUM_APPLIED_PRICE _ap = PRICE_OPEN, int _shift = 0)
-      : period(_period),
+      : IndicatorParams(INDI_AMA),
+        period(_period),
         fast_period(_fast_period),
         slow_period(_slow_period),
         ama_shift(_ama_shift),
-        applied_price(_ap),
-        IndicatorParams(INDI_AMA) {
+        applied_price(_ap) {
     // Defaulting to on-indicator mode (will use real ticks from platform via IndicatorTickReal).
     SetShift(_shift);
     if (custom_indi_name == "") {
@@ -244,7 +244,7 @@ class Indi_AMA : public Indicator<IndiAMAParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -274,7 +274,7 @@ class Indi_AMA : public Indicator<IndiAMAParams> {
    * Called if data source is requested, but wasn't yet set. May be used to initialize indicators that must operate on
    * some data source.
    */
-  virtual IndicatorData *OnDataSourceRequest() { return DataSourceRequestReturnDefault(GetAppliedPrice()); }
+  IndicatorData *OnDataSourceRequest() override { return DataSourceRequestReturnDefault(GetAppliedPrice()); }
 
   /* Getters */
 

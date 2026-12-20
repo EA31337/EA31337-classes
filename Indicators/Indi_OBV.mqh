@@ -42,10 +42,10 @@ struct IndiOBVParams : IndicatorParams {
     applied_price = PRICE_CLOSE;
     applied_volume = VOLUME_TICK;
   }
-  IndiOBVParams(ENUM_APPLIED_VOLUME _av, int _shift = 0) : applied_volume(_av), IndicatorParams(INDI_OBV) {
+  IndiOBVParams(ENUM_APPLIED_VOLUME _av, int _shift = 0) : IndicatorParams(INDI_OBV), applied_volume(_av) {
     shift = _shift;
   };
-  IndiOBVParams(ENUM_APPLIED_PRICE _ap, int _shift = 0) : applied_price(_ap), IndicatorParams(INDI_OBV) {
+  IndiOBVParams(ENUM_APPLIED_PRICE _ap, int _shift = 0) : IndicatorParams(INDI_OBV), applied_price(_ap) {
     shift = _shift;
   };
   IndiOBVParams(IndiOBVParams &_params) { THIS_REF = _params; };

@@ -104,7 +104,7 @@ class Indi_Pivot : public Indicator<IndiPivotParams> {
    * @return
    *   Returns IndicatorDataEntry struct filled with indicator values.
    */
-  virtual IndicatorDataEntry GetEntry(int _rel_shift = 0, bool _allow_regenerate = true) override {
+  IndicatorDataEntry GetEntry(int _rel_shift = 0, bool _allow_regenerate = true) override {
     // The indicator's shift delays the output: the value reported for bar
     // `_rel_shift` is calculated from bar `_rel_shift + iparams.shift`. When
     // that bar does not exist yet (the oldest `shift` bars), there is no value
@@ -153,7 +153,7 @@ class Indi_Pivot : public Indicator<IndiPivotParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     return GetEntry(ToRelShift(_abs_shift))[_mode];
   }
 
@@ -205,7 +205,7 @@ class Indi_Pivot : public Indicator<IndiPivotParams> {
   /**
    * Whether we can and have to select mode when specifying data source.
    */
-  virtual bool IsDataSourceModeSelectable() override { return false; }
+  bool IsDataSourceModeSelectable() override { return false; }
 };
 
 #ifdef __EMSCRIPTEN__
