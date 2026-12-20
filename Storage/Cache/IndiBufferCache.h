@@ -77,6 +77,13 @@ class IndiBufferCache : public Dynamic {
     prev_calculated = 0;
     total = 0;
     initialized = false;
+    // Price buffers are set later by SetPriceBuffer(). Until then they must not
+    // be dereferenced (e.g. by GetTotal()), so they start as null pointers.
+    price_buffer = NULL;
+    price_open_buffer = NULL;
+    price_high_buffer = NULL;
+    price_low_buffer = NULL;
+    price_close_buffer = NULL;
     Resize(_buffers_size);
   }
 
@@ -246,7 +253,7 @@ class IndiBufferCache : public Dynamic {
   template <typename D>
   D GetTailValue(int _buffer_index, int _shift) {
     ValueStorage<D> *_buff = REF_TO_PTR(GetBuffer<D>(_buffer_index));
-    int _index = _buff PTR_DEREF IsSeries() ? _shift : (ArraySize(PTR_TO_REF(_buff)) - _shift - 1);
+    int _index = _buff PTR_DEREF IsSeries() ? _shift : (total - _shift - 1);
     return PTR_TO_REF(_buff)[_index].Get();
   }
 

@@ -133,7 +133,7 @@ class Indi_TRIX : public Indicator<IndiTRIXParams> {
     INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, 3 * _ma_period - 3);
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_SHORT(_indi, _ap, Util::MakeKey(_ma_period, (int)_ap));
     return iTriXOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_SHORT, _ma_period, _mode,
-                        _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                        /*_abs_shift*/ _rel_shift, _cache);
   }
 
   /**
@@ -186,8 +186,10 @@ class Indi_TRIX : public Indicator<IndiTRIXParams> {
                          0, ToRelShift(_abs_shift));
         break;
       case IDATA_INDICATOR:
+        // The target indicator (THIS_PTR) is passed, not the data source: the
+        // OnIndicator helper resolves the suitable data source itself.
         _value =
-            Indi_TRIX::iTriXOnIndicator(GetDataSource(), GetPeriod(), GetAppliedPrice(), _mode, ToRelShift(_abs_shift));
+            Indi_TRIX::iTriXOnIndicator(THIS_PTR, GetPeriod(), GetAppliedPrice(), _mode, ToRelShift(_abs_shift));
         break;
       default:
         SetUserError(ERR_INVALID_PARAMETER);

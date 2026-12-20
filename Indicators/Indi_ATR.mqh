@@ -27,12 +27,13 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
 
 // Structs.
 struct IndiATRParams : IndicatorParams {
   unsigned int period;
   // Struct constructors.
-  IndiATRParams(unsigned int _period = 14, int _shift = 0) : period(_period), IndicatorParams(INDI_ATR) {
+  IndiATRParams(unsigned int _period = 14, int _shift = 0) : IndicatorParams(INDI_ATR), period(_period) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\ATR");
   };
@@ -61,12 +62,16 @@ class Indi_ATR : public Indicator<IndiATRParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -93,6 +98,78 @@ class Indi_ATR : public Indicator<IndiATRParams> {
   }
 
   /**
+   * Calculates ATR on the array of values.
+   */
+  static double iATROnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _period, int _abs_shift,
+                            IndiBufferCache<double> *_cache, bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(1);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_ATR::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                           _cache PTR_DEREF GetBuffer<double>(0), _period));
+
+    return _cache PTR_DEREF GetTailValue<double>(0, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of ATR.
+   */
+  static double iATR(IndicatorData *_indi, int _period, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _period);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_period));
+    return iATROnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for ATR indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_atr_buff, int _period) {
+    if (rates_total < _period) return 0;
+
+    int start = prev_calculated > 1 ? prev_calculated - 1 : _period - 1;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      double _tr;
+
+      if (i == 0) {
+        _tr = high[0].Get() - low[0].Get();
+      } else {
+        _tr = MathMax(high[i].Get() - low[i].Get(),
+                      MathMax(MathAbs(high[i].Get() - close[i - 1].Get()),
+                              MathAbs(low[i].Get() - close[i - 1].Get())));
+      }
+
+      if (i == (int)_period - 1) {
+        // Seed: simple average of the first `period` true ranges.
+        double _sum = 0.0;
+
+        for (int j = 0; j < (int)_period; j++) {
+          if (j == 0) {
+            _sum += high[0].Get() - low[0].Get();
+          } else {
+            _sum += MathMax(high[j].Get() - low[j].Get(),
+                            MathMax(MathAbs(high[j].Get() - close[j - 1].Get()),
+                                    MathAbs(low[j].Get() - close[j - 1].Get())));
+          }
+        }
+
+        _atr_buff[i] = _sum / (double)_period;
+      } else {
+        _atr_buff[i] = (_atr_buff[i - 1].Get() * ((double)_period - 1.0) + _tr) / (double)_period;
+      }
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -100,6 +177,10 @@ class Indi_ATR : public Indicator<IndiATRParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = Indi_ATR::iATR(GetSymbol(), GetTf(), GetPeriod(), ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_ATR::iATR(THIS_PTR, GetPeriod(), ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), _mode,
@@ -116,8 +197,11 @@ class Indi_ATR : public Indicator<IndiATRParams> {
    */
   static Indi_ATR *GetCached(IndicatorData *_indi, int _period) {
     Indi_ATR *_ptr;
-    // There will be only one Indi_ATR per IndicatorCandle instance.
-    string _key = Util::MakeKey(_indi PTR_DEREF GetCandle() PTR_DEREF GetId());
+    // There will be only one Indi_ATR per IndicatorCandle instance and period.
+    // The period has to be part of the key: indicators such as the Ultimate
+    // Oscillator request several ATRs with different periods over the same
+    // candle, and sharing one instance would make them all use the first period.
+    string _key = Util::MakeKey(_indi PTR_DEREF GetCandle() PTR_DEREF GetId(), _period);
     if (!Objects<Indi_ATR>::TryGet(_key, _ptr)) {
       IndiATRParams _params(_period);
       _ptr = Objects<Indi_ATR>::Set(_key, new Indi_ATR(_params));

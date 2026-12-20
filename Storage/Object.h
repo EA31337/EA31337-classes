@@ -104,6 +104,11 @@ class Object : public Dynamic {
   virtual string const ToString() { return StringFormat("[Object #%04x]", THIS_PTR); }
 
   /**
+   * Returns text representation of the object with a prefix.
+   */
+  virtual string const ToString(string _prefix) { return StringFormat("[Object #%04x]", THIS_PTR); }
+
+  /**
    * Returns text representation of the object.
    */
   virtual string ToJSON() { return StringFormat("{ \"type\": \"%s\" }", typename(this)); }

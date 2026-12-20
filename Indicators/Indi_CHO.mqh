@@ -223,7 +223,7 @@ class Indi_CHO : public Indicator<IndiCHOParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
       case IDATA_ONCALCULATE:
-        _value = Indi_CHO::iChaikin(GetSymbol(), GetTf(), /*[*/ GetSlowMA(), GetFastMA(), GetSmoothMethod(),
+        _value = Indi_CHO::iChaikin(GetSymbol(), GetTf(), /*[*/ GetFastMA(), GetSlowMA(), GetSmoothMethod(),
                                     GetInputVolume() /*]*/, _mode, ToRelShift(_abs_shift), THIS_PTR);
         break;
       case IDATA_ICUSTOM:
@@ -231,7 +231,9 @@ class Indi_CHO : public Indicator<IndiCHOParams> {
                          GetSlowMA(), GetSmoothMethod(), GetInputVolume() /*]*/, 0, ToRelShift(_abs_shift));
         break;
       case IDATA_INDICATOR:
-        _value = Indi_CHO::iChaikinOnIndicator(GetDataSource(), /*[*/ GetFastMA(), GetSlowMA(), GetSmoothMethod(),
+        // The target indicator (THIS_PTR) is passed, not the data source: the
+        // OnIndicator helper resolves the suitable data source itself.
+        _value = Indi_CHO::iChaikinOnIndicator(THIS_PTR, /*[*/ GetFastMA(), GetSlowMA(), GetSmoothMethod(),
                                                GetInputVolume() /*]*/, _mode, ToRelShift(_abs_shift));
         break;
       default:

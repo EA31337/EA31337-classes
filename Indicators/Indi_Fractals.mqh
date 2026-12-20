@@ -27,6 +27,7 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
 
 // Structs.
 struct IndiFractalsParams : IndicatorParams {
@@ -72,13 +73,17 @@ class Indi_Fractals : public Indicator<IndiFractalsParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
  public:
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -107,6 +112,70 @@ class Indi_Fractals : public Indicator<IndiFractalsParams> {
   }
 
   /**
+   * Calculates Fractals on the array of values.
+   */
+  static double iFractalsOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _mode, int _rel_shift,
+                                 IndiBufferCache<double> *_cache, bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(FINAL_LO_UP_LINE_ENTRY);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_Fractals::Calculate(
+        INDICATOR_CALCULATE_GET_PARAMS_LONG, _cache PTR_DEREF GetBuffer<double>(LINE_UPPER),
+        _cache PTR_DEREF GetBuffer<double>(LINE_LOWER)));
+
+    return _cache PTR_DEREF GetTailValue<double>(_mode, _rel_shift);
+  }
+
+  /**
+   * On-indicator version of Fractals.
+   */
+  static double iFractals(IndicatorData *_indi, int _mode, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, 5);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+    return iFractalsOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for Fractals indicator.
+   *
+   * A bar is an upper fractal when its high is higher than the highs of the two
+   * bars before and the two bars after it (and not lower than the high two bars
+   * back). The lower fractal is the mirror image for the lows. Bars without a
+   * fractal get 0, which is what MetaTrader reports as well.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_upper_buff,
+                       ValueStorage<double> &_lower_buff) {
+    if (rates_total < 5) return 0;
+
+    int start = prev_calculated > 3 ? prev_calculated - 3 : 2;
+
+    for (int i = start; i < rates_total - 2 && !IsStopped(); i++) {
+      if (high[i].Get() > high[i - 1].Get() && high[i].Get() > high[i + 1].Get() &&
+          high[i].Get() > high[i + 2].Get() && high[i].Get() >= high[i - 2].Get()) {
+        _upper_buff[i] = high[i].Get();
+      } else {
+        _upper_buff[i] = 0.0;
+      }
+
+      if (low[i].Get() < low[i - 1].Get() && low[i].Get() < low[i + 1].Get() && low[i].Get() < low[i + 2].Get() &&
+          low[i].Get() <= low[i - 2].Get()) {
+        _lower_buff[i] = low[i].Get();
+      } else {
+        _lower_buff[i] = 0.0;
+      }
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -115,6 +184,10 @@ class Indi_Fractals : public Indicator<IndiFractalsParams> {
       case IDATA_BUILTIN:
         _value =
             Indi_Fractals::iFractals(GetSymbol(), GetTf(), (ENUM_LO_UP_LINE)_mode, ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_Fractals::iFractals(THIS_PTR, _mode, ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), _mode,

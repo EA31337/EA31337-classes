@@ -583,7 +583,7 @@ class Trade : public Taskable<DataParamEntry> {
    *     Optional symbol name if different than current.
    */
   double OptimizeLotSize(double lots, double win_factor = 1.0, double loss_factor = 1.0, int ols_orders = 100,
-                         string _symbol = NULL) {
+                         string _symbol = NULL_STRING) {
     double lotsize = lots;
     int wins = 0, losses = 0;    // Number of consequent losing orders.
     int twins = 0, tlosses = 0;  // Total number of consequent losing orders.
@@ -2186,4 +2186,14 @@ HistorySelect(0, TimeCurrent()); // Select history for access.
     return SerializerNodeObject;
   }
 };
+
+#ifdef __EMSCRIPTEN__
+  #include <emscripten.h>
+  #include <emscripten/bind.h>
+
+EMSCRIPTEN_BINDINGS(Trade) {
+  emscripten::class_<Trade>("Trade").function("IsValid", &Trade::IsValid);
+}
+#endif
+
 #endif  // TRADE_MQH

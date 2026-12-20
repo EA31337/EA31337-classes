@@ -77,15 +77,15 @@ struct IndiGatorParams : IndicatorParams {
   // Struct constructors.
   IndiGatorParams(int _jp = 13, int _js = 8, int _tp = 8, int _ts = 5, int _lp = 5, int _ls = 3,
                   ENUM_MA_METHOD _mm = MODE_SMMA, ENUM_APPLIED_PRICE _ap = PRICE_MEDIAN, int _shift = 0)
-      : jaw_period(_jp),
+      : IndicatorParams(INDI_GATOR),
+        jaw_period(_jp),
         jaw_shift(_js),
         teeth_period(_tp),
         teeth_shift(_ts),
         lips_period(_lp),
         lips_shift(_ls),
         ma_method(_mm),
-        applied_price(_ap),
-        IndicatorParams(INDI_GATOR) {
+        applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\Gator");
   };
@@ -128,13 +128,17 @@ class Indi_Gator : public Indicator<IndiGatorParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_AP | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
  public:
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -177,6 +181,65 @@ class Indi_Gator : public Indicator<IndiGatorParams> {
   }
 
   /**
+   * Calculates one Gator histogram on its applied-price source using independent MA caches.
+   *
+   * The upper histogram is the absolute distance between the jaw and the teeth, the
+   * lower histogram is the negated absolute distance between the teeth and the lips.
+   * The colour buffers report 0 when the histogram grew and 1 when it shrank.
+   */
+  static double iGatorOnIndicator(Indi_Gator *_target, IndicatorData *_source, int _jaw_period, int _jaw_shift,
+                                  int _teeth_period, int _teeth_shift, int _lips_period, int _lips_shift,
+                                  ENUM_MA_METHOD _ma_method, ENUM_APPLIED_PRICE _applied_price,
+                                  ENUM_GATOR_HISTOGRAM _mode, int _shift) {
+    if (_jaw_period <= 0 || _teeth_period <= 0 || _lips_period <= 0 || _shift < 0) return EMPTY_VALUE;
+
+    ValueStorage<double> *_price = (ValueStorage<double> *)_source PTR_DEREF
+        GetSpecificAppliedPriceValueStorage(_applied_price, _target);
+    if (_price == NULL) return EMPTY_VALUE;
+
+    const int _total = _price PTR_DEREF Size();
+    if (_shift + _jaw_shift + _jaw_period > _total) return EMPTY_VALUE;
+
+    IndiBufferCache<double> *_cache = _target PTR_DEREF GetCache();
+
+    // Current histogram values.
+    double _jaw = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _jaw_period, _jaw_shift, _ma_method, _shift,
+                                      _cache PTR_DEREF GetSubCache(0));
+    double _teeth = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _teeth_period, _teeth_shift, _ma_method, _shift,
+                                        _cache PTR_DEREF GetSubCache(1));
+    double _lips = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _lips_period, _lips_shift, _ma_method, _shift,
+                                       _cache PTR_DEREF GetSubCache(2));
+
+    double _upper = MathAbs(_jaw - _teeth);
+    double _lower = -MathAbs(_teeth - _lips);
+
+    switch (_mode) {
+      case LINE_UPPER_HISTOGRAM:
+        return _upper;
+      case LINE_LOWER_HISTOGRAM:
+        return _lower;
+      case LINE_UPPER_HISTCOLOR: {
+        // The previous histogram value is still zero on the first calculated bar
+        // (MetaTrader's dynamic buffers start zero-filled).
+        double _prev_jaw = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _jaw_period, _jaw_shift, _ma_method, _shift + 1,
+                                               _cache PTR_DEREF GetSubCache(0));
+        double _prev_teeth = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _teeth_period, _teeth_shift, _ma_method,
+                                                 _shift + 1, _cache PTR_DEREF GetSubCache(1));
+        return _upper > MathAbs(_prev_jaw - _prev_teeth) ? 0.0 : 1.0;
+      }
+      case LINE_LOWER_HISTCOLOR: {
+        double _prev_teeth = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _teeth_period, _teeth_shift, _ma_method,
+                                                 _shift + 1, _cache PTR_DEREF GetSubCache(1));
+        double _prev_lips = Indi_MA::iMAOnArray(PTR_TO_REF(_price), 0, _lips_period, _lips_shift, _ma_method,
+                                                _shift + 1, _cache PTR_DEREF GetSubCache(2));
+        return _lower > -MathAbs(_prev_teeth - _prev_lips) ? 0.0 : 1.0;
+      }
+      default:
+        return EMPTY_VALUE;
+    }
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode, int _abs_shift = 0) {
@@ -186,6 +249,13 @@ class Indi_Gator : public Indicator<IndiGatorParams> {
         _value = Indi_Gator::iGator(GetSymbol(), GetTf(), GetJawPeriod(), GetJawShift(), GetTeethPeriod(),
                                     GetTeethShift(), GetLipsPeriod(), GetLipsShift(), GetMAMethod(), GetAppliedPrice(),
                                     (ENUM_GATOR_HISTOGRAM)_mode, ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_Gator::iGatorOnIndicator(THIS_PTR, GetDataSource(), GetJawPeriod(), GetJawShift(),
+                                               GetTeethPeriod(), GetTeethShift(), GetLipsPeriod(), GetLipsShift(),
+                                               GetMAMethod(), GetAppliedPrice(), (ENUM_GATOR_HISTOGRAM)_mode,
+                                               ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), /**/

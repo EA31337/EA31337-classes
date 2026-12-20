@@ -27,6 +27,9 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
+#include "../Storage/ValueStorage.applied_price.h"
+#include "Price/Indi_MA.h"
 
 // Structs.
 struct IndiOsMAParams : IndicatorParams {
@@ -36,11 +39,11 @@ struct IndiOsMAParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
   // Struct constructors.
   IndiOsMAParams(int _efp = 12, int _esp = 26, int _sp = 9, ENUM_APPLIED_PRICE _ap = PRICE_CLOSE, int _shift = 0)
-      : ema_fast_period(_efp),
+      : IndicatorParams(INDI_OSMA),
+        ema_fast_period(_efp),
         ema_slow_period(_esp),
         signal_period(_sp),
-        applied_price(_ap),
-        IndicatorParams(INDI_OSMA) {
+        applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\OsMA");
   };
@@ -67,12 +70,16 @@ class Indi_OsMA : public Indicator<IndiOsMAParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_AP | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -101,6 +108,71 @@ class Indi_OsMA : public Indicator<IndiOsMAParams> {
   }
 
   /**
+   * Calculates OsMA on another indicator.
+   *
+   * The applied price selects the data source's value storage (open, close,
+   * median, ...), so the indicator works on any OHLC-compatible source.
+   */
+  static double iOsMA(IndicatorData *_target, IndicatorData *_source, int _fast_period, int _slow_period,
+                      int _signal_period, ENUM_APPLIED_PRICE _ap, int _rel_shift = 0) {
+    // The whole series is recalculated from the oldest bar, so only the total
+    // number of bars matters (not the requested shift).
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_source, _slow_period);
+
+    ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    if (_data == NULL) {
+      return EMPTY_VALUE;
+    }
+
+    // Non-series storage is addressed oldest-first; read by relative shift
+    // (0 = newest).
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
+
+    int _bars = (int)_source PTR_DEREF GetBars();
+
+    // EMA seeded from the oldest available value, matching MetaTrader.
+    auto _ema = [&](int _period, const ARRAY_REF(double, _values)) {
+      ARRAY(double, _out);
+      ArrayResize(_out, _bars);
+      double _smooth = 2.0 / (1.0 + _period);
+      _out[0] = _values[0];
+      for (int i = 1; i < _bars; i++) {
+        _out[i] = _values[i] * _smooth + _out[i - 1] * (1.0 - _smooth);
+      }
+      return _out;
+    };
+
+    ARRAY(double, _prices);
+    ArrayResize(_prices, _bars);
+
+    for (int i = 0; i < _bars; i++) {
+      // Index 0 is the oldest bar.
+      _prices[i] = _at(_bars - 1 - i);
+    }
+
+    ARRAY(double, _fast) = _ema(_fast_period, _prices);
+    ARRAY(double, _slow) = _ema(_slow_period, _prices);
+
+    ARRAY(double, _macd);
+    ArrayResize(_macd, _bars);
+
+    for (int i = 0; i < _bars; i++) {
+      _macd[i] = _fast[i] - _slow[i];
+    }
+
+    ARRAY(double, _signal) = _ema(_signal_period, _macd);
+
+    int _index = _bars - 1 - _rel_shift;
+
+    if (_index < 0 || _index >= _bars) {
+      return EMPTY_VALUE;
+    }
+
+    return _macd[_index] - _signal[_index];
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -109,6 +181,11 @@ class Indi_OsMA : public Indicator<IndiOsMAParams> {
       case IDATA_BUILTIN:
         _value = Indi_OsMA::iOsMA(GetSymbol(), GetTf(), GetEmaFastPeriod(), GetEmaSlowPeriod(), GetSignalPeriod(),
                                   GetAppliedPrice(), ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_OsMA::iOsMA(THIS_PTR, GetDataSource(), GetEmaFastPeriod(), GetEmaSlowPeriod(), GetSignalPeriod(),
+                                  GetAppliedPrice(), ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value =

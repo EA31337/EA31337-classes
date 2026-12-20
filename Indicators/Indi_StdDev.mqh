@@ -47,11 +47,11 @@ struct IndiStdDevParams : IndicatorParams {
   // Struct constructors.
   IndiStdDevParams(int _ma_period = 13, int _ma_shift = 10, ENUM_MA_METHOD _ma_method = MODE_SMA,
                    ENUM_APPLIED_PRICE _ap = PRICE_OPEN, int _shift = 0)
-      : ma_period(_ma_period),
+      : IndicatorParams(INDI_STDDEV),
+        ma_period(_ma_period),
         ma_shift(_ma_shift),
         ma_method(_ma_method),
-        applied_price(_ap),
-        IndicatorParams(INDI_STDDEV) {
+        applied_price(_ap) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\StdDev");
   };
@@ -125,13 +125,21 @@ class Indi_StdDev : public Indicator<IndiStdDevParams> {
     int i;
 
     ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    if (_data == NULL) {
+      return EMPTY_VALUE;
+    }
+
+    // Non-series storage is addressed oldest-first; read by relative shift
+    // (0 = newest).
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
 
     ArrayResize(_indi_value_buffer, _ma_period);
 
     for (i = _shift; i < (int)_shift + (int)_ma_period; i++) {
       // Getting current indicator value. Input data may be shifted on
       // the graph, so we need to take that shift into consideration.
-      _indi_value_buffer[i - _shift] = PTR_TO_REF(_data)[i + _ma_shift].Get();
+      _indi_value_buffer[i - _shift] = _at(i + _ma_shift);
     }
 
     double _ma = Indi_MA::SimpleMA(_shift, _ma_period, _indi_value_buffer);
@@ -228,7 +236,7 @@ class Indi_StdDev : public Indicator<IndiStdDevParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -246,6 +254,9 @@ class Indi_StdDev : public Indicator<IndiStdDevParams> {
       case IDATA_INDICATOR:
         _value = Indi_StdDev::iStdDevOnIndicator(THIS_PTR, GetDataSource(), GetSymbol(), GetTf(), GetMAPeriod(),
                                                  GetMAShift(), GetAppliedPrice(), ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      default:
+        SetUserError(ERR_INVALID_PARAMETER);
         break;
     }
     return _value;

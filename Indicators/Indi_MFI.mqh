@@ -27,6 +27,8 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
+#include "../Storage/ValueStorage.tick_volume.h"
 
 // Structs.
 struct IndiMFIParams : IndicatorParams {
@@ -34,7 +36,7 @@ struct IndiMFIParams : IndicatorParams {
   ENUM_APPLIED_VOLUME applied_volume;  // Ignored in MT4.
   // Struct constructors.
   IndiMFIParams(unsigned int _ma_period = 14, ENUM_APPLIED_VOLUME _av = VOLUME_TICK, int _shift = 0)
-      : ma_period(_ma_period), applied_volume(_av), IndicatorParams(INDI_MFI) {
+      : IndicatorParams(INDI_MFI), ma_period(_ma_period), applied_volume(_av) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\MFI");
   };
@@ -61,12 +63,16 @@ class Indi_MFI : public Indicator<IndiMFIParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Calculates the Money Flow Index indicator and returns its value.
@@ -110,6 +116,68 @@ class Indi_MFI : public Indicator<IndiMFIParams> {
   }
 
   /**
+   * Calculates MFI on the array of values.
+   */
+  static double iMFIOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _period, int _abs_shift,
+                            IndiBufferCache<double> *_cache, bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(1);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_MFI::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                           _cache PTR_DEREF GetBuffer<double>(0), _period));
+
+    return _cache PTR_DEREF GetTailValue<double>(0, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of MFI.
+   */
+  static double iMFI(IndicatorData *_indi, int _period, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _period + 1);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_period));
+    return iMFIOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _period, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for MFI indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_mfi_buff, int _period) {
+    if (rates_total < _period + 1) return 0;
+
+    int start = prev_calculated > 1 ? prev_calculated - 1 : _period;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      double _positive = 0.0;
+      double _negative = 0.0;
+
+      for (int j = 0; j < (int)_period; j++) {
+        int k = i - j;
+        double _typical = (high[k].Get() + low[k].Get() + close[k].Get()) / 3.0;
+        double _prev_typical = (high[k - 1].Get() + low[k - 1].Get() + close[k - 1].Get()) / 3.0;
+        double _flow = _typical * (double)tick_volume[k].Get();
+
+        if (_typical > _prev_typical) {
+          _positive += _flow;
+        } else if (_typical < _prev_typical) {
+          _negative += _flow;
+        }
+      }
+
+      double _sum = _positive + _negative;
+      _mfi_buff[i] = _sum != 0.0 ? (100.0 * _positive) / _sum : 0.0;
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -122,6 +190,10 @@ class Indi_MFI : public Indicator<IndiMFIParams> {
         _value =
             Indi_MFI::iMFI(GetSymbol(), GetTf(), GetPeriod(), GetAppliedVolume(), ToRelShift(_abs_shift), THIS_PTR);
 #endif
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_MFI::iMFI(THIS_PTR, GetPeriod(), ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), /*[*/ GetPeriod(),

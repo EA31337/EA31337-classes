@@ -28,6 +28,7 @@
 // Includes.
 #include "../Indicator/Indicator.h"
 #include "../Storage/Dict/Buffer/BufferStruct.h"
+#include "../Storage/ValueStorage.h"
 #include "OHLC/Indi_OHLC.mqh"
 #include "Special/Indi_Math.mqh"
 
@@ -77,7 +78,7 @@ class Indi_RS : public Indicator<IndiRSParams> {
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_MATH; }
+  unsigned int GetPossibleDataModes() override { return IDATA_MATH | IDATA_ONCALCULATE | IDATA_INDICATOR; }
 
   /**
    * Checks whether given data source satisfies our requirements.
@@ -117,10 +118,56 @@ class Indi_RS : public Indicator<IndiRSParams> {
         imath.GetByKey(1) REF_DEREF SetDataSource(GetDataSource());
         return imath[_mode] REF_DEREF GetEntryValue();
         break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        return iRS(THIS_PTR, _mode, ToRelShift(_abs_shift));
+        break;
       default:
         SetUserError(ERR_INVALID_PARAMETER);
         break;
     }
     return EMPTY_VALUE;
+  }
+
+  /**
+   * OnCalculate-based version of RS.
+   *
+   * Mode 0 is the close-to-close change (`close[shift] - close[shift + 1]`),
+   * mode 1 is its negation.
+   */
+  static double iRS(IndicatorData *_indi, int _mode = 0, int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _rel_shift + 2);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+
+    _cache PTR_DEREF SetPriceBuffer(_price_open, _price_high, _price_low, _price_close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(2);
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_RS::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                          _cache PTR_DEREF GetBuffer<double>(0),
+                                                          _cache PTR_DEREF GetBuffer<double>(1)));
+
+    return _cache PTR_DEREF GetTailValue<double>(_mode, _rel_shift);
+  }
+
+  /**
+   * OnCalculate() method for RS indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_rs_buff,
+                       ValueStorage<double> &_rs_neg_buff) {
+    if (rates_total < 2) return 0;
+
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 0;
+
+    for (int i = start; i < rates_total - 1 && !IsStopped(); i++) {
+      double _diff = close[i].Get() - close[i + 1].Get();
+
+      _rs_buff[i] = _diff;
+      _rs_neg_buff[i] = -_diff;
+    }
+
+    return rates_total;
   }
 };

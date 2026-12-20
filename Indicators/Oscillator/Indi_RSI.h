@@ -118,7 +118,7 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
    * - https://docs.mql4.com/indicators/irsi
    * - https://www.mql5.com/en/docs/indicators/irsi
    */
-  static double iRSI(string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, unsigned int _period = 14,
+  static double iRSI(string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, unsigned int _period = 14,
                      ENUM_APPLIED_PRICE _applied_price = PRICE_CLOSE, int _shift = 0, IndicatorData *_obj = NULL) {
 #ifdef __MQL__
 #ifdef __MQL4__
@@ -139,12 +139,12 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
    * Calculates non-SMMA version of RSI on another indicator (uses iRSIOnArray).
    */
   template <typename IT>
-  static double iRSIOnArrayOnIndicator(IndicatorData *_indi, string _symbol = NULL,
+  static double iRSIOnArrayOnIndicator(IndicatorData *_indi, string _symbol = NULL_STRING,
                                        ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, unsigned int _period = 14,
                                        ENUM_APPLIED_PRICE _applied_price = PRICE_CLOSE, int _shift = 0,
                                        Indi_RSI *_obj = NULL) {
     int i;
-    ARRAY(double, indi_values);
+    static ARRAY(double, indi_values);
     ArrayResize(indi_values, _period);
 
     double result;
@@ -174,87 +174,60 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
    * RSI values. To exactly replicate our RSI numbers, a formula will need at
    * least 250 data points."
    */
-  static double iRSIOnIndicator(Indi_RSI *_target, IndicatorData *_source, string _symbol = NULL,
+  static double iRSIOnIndicator(Indi_RSI *_target, IndicatorData *_source, string _symbol = NULL_STRING,
                                 ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, unsigned int _period = 14,
                                 ENUM_APPLIED_PRICE _ap = PRICE_CLOSE, int _shift = 0) {
-    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_target, _period + _shift + 1);  // +1 because of _bar_time_prev.
+    // Need _period+1 bars for the SMA seed (_data[_shift.._shift+_period]).
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_target, _period + _shift + 1);
 
     int64 _bar_time_curr = _source PTR_DEREF GetBarTime(_shift);
     int64 _bar_time_prev = _source PTR_DEREF GetBarTime(_shift + 1);
-    if (fmin(_bar_time_curr, _bar_time_prev) < 0) {
-      // Return empty value on invalid bar time.
+    if (fmin(_bar_time_curr, _bar_time_prev) <= 0) {
+      // Return empty value on invalid bar time (0 means bar does not exist).
       return EMPTY_VALUE;
     }
 
-    int i;
-    ARRAY(double, indi_values);
-    ArrayResize(indi_values, _period);
-
-    double result;
-
-    // SMMA-based version of RSI.
-    RSIGainLossData last_data, new_data;
-    unsigned int data_position;
-    double diff;
-
     ValueStorage<double> *_data = _source PTR_DEREF GetSpecificAppliedPriceValueStorage(_ap, _target);
+    // Non-series storage is addressed oldest-first; read by relative shift (0 = newest).
+    bool _series = _data PTR_DEREF IsSeries();
+    auto _at = [&](int _s) { return _series ? _data PTR_DEREF Fetch(_s) : _data PTR_DEREF FetchSeries(_s); };
 
-    if (!_target PTR_DEREF aux_data.KeyExists(_bar_time_prev, data_position)) {
-      // No previous SMMA-based average gain and loss. Calculating SMA-based ones.
-      double sum_gain = 0;
-      double sum_loss = 0;
-
-      for (i = 1; i < (int)_period; i++) {
-        double price_new = PTR_TO_REF(_data)[(_shift + 1) + i - 1].Get();
-        double price_old = PTR_TO_REF(_data)[(_shift + 1) + i].Get();
-
-        if (price_new == 0.0 || price_old == 0.0) {
-          // Missing history price data, skipping calculations.
-          return 0.0;
-        }
-
-        diff = price_new - price_old;
-
-        if (diff > 0) {
-          sum_gain += diff;
-        } else {
-          sum_loss += -diff;
-        }
-      }
-
-      // Calculating SMA-based values.
-      last_data.avg_gain = sum_gain / _period;
-      last_data.avg_loss = sum_loss / _period;
-    } else {
-      // Data already exists, retrieving it by position got by KeyExists().
-      last_data = _target PTR_DEREF aux_data.GetByPos(data_position);
+    // Stateless Wilder RSI: seeds from the oldest contiguous valid value and
+    // smooths forward to _shift, so the result does not depend on the order
+    // bars are requested in. MetaTrader seeds from the whole available history,
+    // so no artificial cap is applied here: capping the seed window makes
+    // longer periods drift away from MetaTrader's values.
+    int _oldest = (int)_shift;
+    int _max_oldest = (int)(_target PTR_DEREF GetBars()) - 1;
+    while (_oldest < _max_oldest) {
+      double _v = _at(_oldest + 1);
+      if (_v >= DBL_MAX || _v != _v) break;
+      _oldest++;
+    }
+    double _cur = _at(_shift);
+    if (_cur >= DBL_MAX || _cur != _cur || _oldest - (int)_shift < (int)_period) {
+      return EMPTY_VALUE;
     }
 
-    diff = PTR_TO_REF(_data)[_shift].Get() - PTR_TO_REF(_data)[_shift + 1].Get();
+    double sum_gain = 0, sum_loss = 0;
+    for (int i = _oldest - 1; i >= _oldest - (int)_period; i--) {
+      double diff = _at(i) - _at(i + 1);
+      if (diff > 0) sum_gain += diff; else sum_loss -= diff;
+    }
+    double avg_gain = sum_gain / _period;
+    double avg_loss = sum_loss / _period;
 
-    double curr_gain = 0;
-    double curr_loss = 0;
-
-    if (diff > 0)
-      curr_gain += diff;
-    else
-      curr_loss += -diff;
-
-    new_data.avg_gain = (last_data.avg_gain * (_period - 1) + curr_gain) / _period;
-    new_data.avg_loss = (last_data.avg_loss * (_period - 1) + curr_loss) / _period;
-
-    _target PTR_DEREF aux_data.Set(_bar_time_curr, new_data);
-
-    if (new_data.avg_loss == 0.0) {
-      // @fixme Why 0 loss?
-      return 0;
+    for (int i = _oldest - (int)_period - 1; i >= (int)_shift; i--) {
+      double diff = _at(i) - _at(i + 1);
+      avg_gain = (avg_gain * (_period - 1) + (diff > 0 ? diff : 0)) / _period;
+      avg_loss = (avg_loss * (_period - 1) + (diff < 0 ? -diff : 0)) / _period;
     }
 
-    double rs = new_data.avg_gain / new_data.avg_loss;
+    if (avg_loss == 0.0) {
+      return avg_gain == 0.0 ? 50.0 : 100.0;
+    }
 
-    result = 100.0 - (100.0 / (1.0 + rs));
-
-    return result;
+    return 100.0 - (100.0 / (1.0 + avg_gain / avg_loss));
   }
 
   /**
@@ -313,7 +286,7 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
    * Note that in MQL5 Applied Price must be passed as the last parameter
    * (before mode and shift).
    */
-  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override __attribute__((noinline)) {
 #ifdef __debug_indicator__
     Print("Indi_RSI::GetEntryValue(mode = ", _mode, ", abs_shift = ", _abs_shift, ")");
 #endif
@@ -327,6 +300,8 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
         break;
       case IDATA_ONCALCULATE:
         // @todo Modify iRSIOnIndicator() to operate on single IndicatorData pointer.
+        Print("Indi_RSI doesn't support IDATA_ONCALCULATE mode yet!");
+        DebugBreak();
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.custom_indi_name, /* [ */ iparams.GetPeriod(),
@@ -335,7 +310,7 @@ class Indi_RSI : public Indicator<IndiRSIParams> {
       case IDATA_INDICATOR:
         _value = Indi_RSI::iRSIOnIndicator(THIS_PTR, GetDataSource(), GetSymbol(), GetTf(), iparams.GetPeriod(),
                                            iparams.GetAppliedPrice(), ToRelShift(_abs_shift));
-        break;
+         break;
       default:
         RUNTIME_ERROR("Invalid indicator IDATA_* type!");
     }
@@ -355,13 +330,13 @@ double iRSIOnArray(ARRAY_REF(double, _arr), int _total, int _period, int _abs_sh
 }
 #endif
 
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #include <emscripten/bind.h>
 
 EMSCRIPTEN_BINDINGS(Indi_RSI_Params) {
   emscripten::value_object<IndiRSIParams>("indicators.RSIParams")
       .field("period", &IndiRSIParams::period)
-      .field("appliedPrice", &IndiRSIParams::applied_price)
+      .field("applied_price", &IndiRSIParams::applied_price)
       // Inherited fields:
       .field("shift", &IndiRSIParams::shift);
 }

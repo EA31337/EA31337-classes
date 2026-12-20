@@ -482,7 +482,7 @@ class Indicator : public IndicatorData {
   /**
    * Sets indicator's params.
    */
-  void SetParams(IndicatorParams& _iparams) { iparams = _iparams; }
+  void SetParams(IndicatorParams& _iparams) { REF_TYPE(IndicatorParams)iparams = _iparams; }
 
   /* Conditions */
 
@@ -622,7 +622,7 @@ class Indicator : public IndicatorData {
   /**
    * Whether we can and have to select mode when specifying data source.
    */
-  virtual bool IsDataSourceModeSelectable() override { return true; }
+  bool IsDataSourceModeSelectable() override { return true; }
 
   /**
    * Checks if indicator entry is valid.
@@ -672,8 +672,21 @@ class Indicator : public IndicatorData {
    * @return
    *   Returns IndicatorDataEntry struct filled with indicator values.
    */
-  IndicatorDataEntry GetEntry(int _rel_shift = 0) override {
+  IndicatorDataEntry GetEntry(int _rel_shift = 0, bool _allow_regenerate = true) override {
     ResetLastError();
+
+    // The indicator's shift delays the output: the value reported for bar
+    // `_rel_shift` is calculated from bar `_rel_shift + iparams.shift`. When
+    // that bar does not exist yet (the oldest `shift` bars), there is no value
+    // to report, so an empty entry is returned instead of reading past the
+    // history (which would crash the candle provider).
+    if (_rel_shift < 0 || _rel_shift + iparams.shift >= GetBars()) {
+      IndicatorDataEntry _empty(Get<int>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_MAX_MODES)));
+      _empty.timestamp = GetBarTime(_rel_shift);
+      _empty.AddFlags(INDI_ENTRY_FLAG_INSUFFICIENT_DATA);
+      return _empty;
+    }
+
     int64 _bar_time = GetBarTime(_rel_shift);
 
     if (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE)) == IDATA_BUILTIN &&
@@ -690,7 +703,13 @@ class Indicator : public IndicatorData {
     }
 
     IndicatorDataEntry _entry = idata.GetByKey(_bar_time);
-    if (_bar_time > 0 && !_entry.IsValid() && !_entry.CheckFlag(INDI_ENTRY_FLAG_INSUFFICIENT_DATA)) {
+
+    bool _force_regenerate = _allow_regenerate &&
+                             _rel_shift == 0 &&
+                             Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE)) == IDATA_INDICATOR &&
+                             GetTick() PTR_DEREF GetBarTime(0) != _bar_time;
+
+    if (_force_regenerate || (_bar_time > 0 && !_entry.IsValid() && !_entry.CheckFlag(INDI_ENTRY_FLAG_INSUFFICIENT_DATA))) {
       int _max_modes = Get<int>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_MAX_MODES));
       _entry.Resize(_max_modes);
       _entry.timestamp = _bar_time;
@@ -706,22 +725,22 @@ class Indicator : public IndicatorData {
           case TYPE_BOOL:
           case TYPE_CHAR:
           case TYPE_INT:
-            _entry.values[_mode] = GetValue<int>(_mode, _rel_shift);
+            _entry.values[_mode] = GetValue<int>(_mode, _rel_shift + iparams.shift);
             break;
           case TYPE_LONG:
-            _entry.values[_mode] = GetValue<int64>(_mode, _rel_shift);
+            _entry.values[_mode] = GetValue<int64>(_mode, _rel_shift + iparams.shift);
             break;
           case TYPE_UINT:
-            _entry.values[_mode] = GetValue<unsigned int>(_mode, _rel_shift);
+            _entry.values[_mode] = GetValue<unsigned int>(_mode, _rel_shift + iparams.shift);
             break;
           case TYPE_ULONG:
-            _entry.values[_mode] = GetValue<uint64>(_mode, _rel_shift);
+            _entry.values[_mode] = GetValue<uint64>(_mode, _rel_shift + iparams.shift);
             break;
           case TYPE_DOUBLE:
-            _entry.values[_mode] = GetValue<double>(_mode, _rel_shift);
+            _entry.values[_mode] = GetValue<double>(_mode, _rel_shift + iparams.shift);
             break;
           case TYPE_FLOAT:
-            _entry.values[_mode] = GetValue<float>(_mode, _rel_shift);
+            _entry.values[_mode] = GetValue<float>(_mode, _rel_shift + iparams.shift);
             break;
           case TYPE_STRING:
           case TYPE_UCHAR:
@@ -730,12 +749,13 @@ class Indicator : public IndicatorData {
             break;
         }
 
-        if (_LastError != ERR_SUCCESS) {
-          if (_LastError != 4806) {
-            // Error occured and it's not "4806 Requested data not found".
+          if (_LastError != ERR_SUCCESS) {
+          if (_LastError != 4806 && _LastError != ERR_USER_ERROR_FIRST + ERR_INVALID_PARAMETER) {
+            // Abort only for errors other than missing data or an unavailable parameter value.
             datetime _bar_dt = (datetime)_bar_time;
-            Print("Error: Code ", _LastError, " while trying to retrieve entry at shift ", _rel_shift, " (absolute ",
-                  ToAbsShift(_rel_shift), "), mode ", _mode, ", time ", _bar_dt);
+            Print("Error: ", C_STR(GetFullName()), ": Code ", _LastError,
+              " while trying to retrieve entry at shift ", _rel_shift, " (absolute ", ToAbsShift(_rel_shift),
+              "), mode ", _mode, ", time ", _bar_dt);
             DebugBreak();
           }
         }
@@ -790,7 +810,7 @@ class Indicator : public IndicatorData {
   /**
    * Update indicator.
    */
-  virtual bool Update() override {
+  bool Update() override {
     // @todo
     return false;
   };

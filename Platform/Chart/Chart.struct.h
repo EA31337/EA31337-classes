@@ -71,9 +71,9 @@ struct ChartParams {
   // Copy constructor.
   ChartParams(ChartParams& _cparams) : symbol(_cparams.symbol), tf(_cparams.tf) {}
   // Constructors.
-  ChartParams(ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, string _symbol = NULL, int64 _id = 0)
+  ChartParams(ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, string _symbol = NULL_STRING, int64 _id = 0)
       : id(_id), symbol(_symbol), tf(_tf){};
-  ChartParams(ENUM_TIMEFRAMES_INDEX _tfi, string _symbol = NULL, int64 _id = 0) : id(_id), symbol(_symbol), tf(_tfi){};
+  ChartParams(ENUM_TIMEFRAMES_INDEX _tfi, string _symbol = NULL_STRING, int64 _id = 0) : id(_id), symbol(_symbol), tf(_tfi){};
   // Getters.
   template <typename T>
   T Get(ENUM_CHART_PARAM _param) {
@@ -86,6 +86,8 @@ struct ChartParams {
         return (T)tf.GetTf();
       case CHART_PARAM_TFI:
         return (T)tf.GetIndex();
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
     return (T)WRONG_VALUE;
@@ -109,9 +111,11 @@ struct ChartParams {
       case CHART_PARAM_TFI:
         tf.SetIndex((ENUM_TIMEFRAMES_INDEX)_value);
         return;
+      default:
+        break;
     }
     SetUserError(ERR_INVALID_PARAMETER);
   }
   // Serializers.
   SerializerNodeType Serialize(Serializer& s);
-} chart_params_defaults(PERIOD_CURRENT, Symbol());
+};

@@ -161,7 +161,7 @@ class EA : public Taskable<DataParamEntry> {
    * Gets a Trade's state value.
    */
   template <typename T>
-  T Get(ENUM_TRADE_STATE _state, string _symbol = NULL) {
+  T Get(ENUM_TRADE_STATE _state, string _symbol = NULL_STRING) {
     return trade.GetByKey(_symbol != "" ? _symbol : _Symbol) REF_DEREF Get<T>(_state);
   }
 
@@ -185,7 +185,6 @@ class EA : public Taskable<DataParamEntry> {
     int _scfm = _strat PTR_DEREF Get<int>(STRAT_PARAM_SCFM);
     int _scft = _strat PTR_DEREF Get<int>(STRAT_PARAM_SCFT);
     int _scm = _strat PTR_DEREF Get<int>(STRAT_PARAM_SCM);
-    int _sob = _strat PTR_DEREF Get<int>(STRAT_PARAM_SOB);
     int _sofm = _strat PTR_DEREF Get<int>(STRAT_PARAM_SOFM);
     int _soft = _strat PTR_DEREF Get<int>(STRAT_PARAM_SOFT);
     int _som = _strat PTR_DEREF Get<int>(STRAT_PARAM_SOM);
@@ -384,7 +383,7 @@ class EA : public Taskable<DataParamEntry> {
    * @return
    *   Returns true on successful request.
    */
-  virtual bool TradeRequest(ENUM_ORDER_TYPE _cmd, string _symbol = NULL, Strategy *_strat = NULL) {
+  virtual bool TradeRequest(ENUM_ORDER_TYPE _cmd, string _symbol = NULL_STRING, Strategy *_strat = NULL) {
     bool _result = false;
     Trade *_trade = trade.GetByKey(_symbol).Ptr();
     // Prepare a request.
@@ -408,6 +407,8 @@ class EA : public Taskable<DataParamEntry> {
           }
           return _result;
         }
+        break;
+      default:
         break;
     }
     // Prepare an order parameters.
@@ -568,7 +569,6 @@ class EA : public Taskable<DataParamEntry> {
    * Export data.
    */
   void DataExport(unsigned short _methods) {
-    int64 _timestamp = estate.last_updated.GetEntry().GetTimestamp();
     int _serializer_flags = SERIALIZER_FLAG_SKIP_HIDDEN | SERIALIZER_FLAG_INCLUDE_DEFAULT |
                             SERIALIZER_FLAG_INCLUDE_DYNAMIC | SERIALIZER_FLAG_REUSE_STUB | SERIALIZER_FLAG_REUSE_OBJECT;
 
@@ -638,7 +638,6 @@ class EA : public Taskable<DataParamEntry> {
       for (DictStructIterator<int64, Ref<Strategy>> _iter = GetStrategies() PTR_DEREF Begin(); _iter.IsValid();
            ++_iter) {
         int _sid = (int)_iter.Key();
-        Strategy *_strat = _iter.Value().Ptr();
         if (data_stg.KeyExists(_sid)) {
           string _key_stg = StringFormat("Strategy-%d", _sid);
           BufferStruct<StgEntry> *_stg_buff = data_stg.GetByKey(_sid);
@@ -721,7 +720,6 @@ class EA : public Taskable<DataParamEntry> {
    *   Returns positive for buy signal, negative for sell, otherwise 0 for neutral signal.
    */
   float GetSignalOpenFiltered(TradeSignal &_signal, unsigned int _sf) {
-    bool _res_sig = false;
     float _sig_open = _signal.GetSignalOpen();
     ENUM_TIMEFRAMES _sig_tf = _signal.Get<ENUM_TIMEFRAMES>(STRUCT_ENUM(TradeSignalEntry, TRADE_SIGNAL_PROP_TF));
     if (ChartTf::TfToHours(_sig_tf) < 1 && bool(_sf & STRUCT_ENUM(EAParams, EA_PARAM_SIGNAL_FILTER_OPEN_M_IF_H))) {
@@ -989,7 +987,7 @@ class EA : public Taskable<DataParamEntry> {
   /**
    * Checks a condition.
    */
-  virtual bool Check(const TaskConditionEntry &_entry) {
+  bool Check(const TaskConditionEntry &_entry) override {
     bool _result = false;
     switch (_entry.GetId()) {
       case EA_COND_IS_ACTIVE:
@@ -1026,7 +1024,7 @@ class EA : public Taskable<DataParamEntry> {
   /**
    * Gets a copy of structure.
    */
-  virtual DataParamEntry Get(const TaskGetterEntry &_entry) {
+  DataParamEntry Get(const TaskGetterEntry &_entry) override {
     DataParamEntry _result;
     switch (_entry.GetId()) {
       default:
@@ -1038,7 +1036,7 @@ class EA : public Taskable<DataParamEntry> {
   /**
    * Runs an action.
    */
-  virtual bool Run(const TaskActionEntry &_entry) {
+  bool Run(const TaskActionEntry &_entry) override {
     bool _result = false;
     switch (_entry.GetId()) {
       case EA_ACTION_DISABLE:
@@ -1076,7 +1074,7 @@ class EA : public Taskable<DataParamEntry> {
   /**
    * Sets an entry value.
    */
-  virtual bool Set(const TaskSetterEntry &_entry, const DataParamEntry &_entry_value) {
+  bool Set(const TaskSetterEntry &_entry, const DataParamEntry &_entry_value) override {
     bool _result = false;
     switch (_entry.GetId()) {
       // _entry_value.GetValue()
@@ -1223,7 +1221,7 @@ class EA : public Taskable<DataParamEntry> {
   /**
    * Returns EA data in textual representation.
    */
-  string ToString(string _dlm = "; ") {
+  string const ToString(string _dlm = "; ") override {
     string _output = "";
     _output += eparams.ToString() + _dlm;
     //_output += StringFormat("Strategies: %d", strats.Size());
@@ -1253,3 +1251,12 @@ class EA : public Taskable<DataParamEntry> {
     return SerializerNodeObject;
   }
 };
+
+#ifdef __EMSCRIPTEN__
+  #include <emscripten.h>
+  #include <emscripten/bind.h>
+
+EMSCRIPTEN_BINDINGS(EA) {
+  emscripten::class_<EA>("EA").function("ProcessTasks", &EA::ProcessTasks);
+}
+#endif

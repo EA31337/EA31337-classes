@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //|                                                EA31337 framework |
-//|                                 Copyright 2016-2023, EA31337 Ltd |
+//|                                 Copyright 2016-2026, EA31337 Ltd |
 //|                                        https://ea31337.github.io |
 //+------------------------------------------------------------------+
 
@@ -21,16 +21,90 @@
 
 /**
  * @file
- * Test C++ compilation of Indi_SAR class.
+ * Test functionality of Indi_SAR indicator class.
+ *
+ * The test feeds the tick data from `Indicators.test.input-ticks.csv` into a
+ * tick provider, lets the candle (time-frame) indicator build M1 bars out of it
+ * and then compares the values calculated by the indicator against the values
+ * in the per-scenario expected headers.
+ *
+ * Four scenarios are run, each with a different parameter set:
+ *
+ *   1. step = 0.02, maximum = 0.2, shift = 0
+ *   2. step = 0.01, maximum = 0.1, shift = 2
+ *   3. step = 0.05, maximum = 0.5, shift = 7
+ *   4. step = 0.03, maximum = 0.3, shift = 14
+ *
+ * The indicator exposes 1 value(s) per bar.
+ *
+ * Besides comparing the output with the expected results, every scenario
+ * exports the OHLC bars it ran on and the values it calculated to
+ * `Indi_SAR.test.scenario-<n>.bars-input.csv` and
+ * `Indi_SAR.test.scenario-<n>.bars-output.csv`, together with a
+ * verification prompt in `Indi_SAR.test.scenario-<n>.bars-prompt.md`. The
+ * files can be cross-checked against MetaTrader to confirm the expected results.
  */
 
 // Includes.
 #include "../Indi_SAR.h"
+#include "Indi_SAR.test.scenario-1.expected.h"
+#include "Indi_SAR.test.scenario-2.expected.h"
+#include "Indi_SAR.test.scenario-3.expected.h"
+#include "Indi_SAR.test.scenario-4.expected.h"
 
-#include "../../../Platform/Platform.h"
+#include "../../../Indicator/tests/classes/IndicatorTestRunner.h"
+
+// Maximum allowed difference between the calculated and the expected value.
+//
+// The expected values are calculated in double precision over the same float32
+// prices the framework uses, so the difference stays far below this tolerance.
+#define INDI_SAR_TEST_TOLERANCE 0.000001
+
+// Maximum allowed difference relative to the expected value. Indicators work on
+// very different scales (prices around 1.13, oscillators around 50, MACD around
+// 1e-5), so a relative tolerance is used as well.
+#define INDI_SAR_TEST_REL_TOLERANCE 0.000001
+
+/**
+ * Runs the Indi_SAR indicator over the test ticks for every scenario and
+ * compares each output with its expected results.
+ *
+ * @return
+ *   Number of failed comparisons (0 means the test passed).
+ */
+int TestSAR() {
+  // Parameters of the four scenarios. The shift is part of the parameters, so
+  // every scenario also verifies that the indicator delays its output by the
+  // requested number of bars.
+  IndiSARParams _params[] = {
+      IndiSARParams(0.02, 0.2, 0),
+      IndiSARParams(0.01, 0.1, 2),
+      IndiSARParams(0.05, 0.5, 7),
+      IndiSARParams(0.03, 0.3, 14),
+  };
+
+  // Expected results and warm-up of every scenario.
+  IndiTestScenarioSpec _specs[] = {
+      IndiTestScenarioSpec(indi_sar_scenario_1_expected_results, indi_sar_scenario_1_expected_results_count, 0,
+                           "step = 0.02, maximum = 0.2, shift = 0", 1),
+      IndiTestScenarioSpec(indi_sar_scenario_2_expected_results, indi_sar_scenario_2_expected_results_count, 2,
+                           "step = 0.01, maximum = 0.1, shift = 2", 2),
+      IndiTestScenarioSpec(indi_sar_scenario_3_expected_results, indi_sar_scenario_3_expected_results_count, 7,
+                           "step = 0.05, maximum = 0.5, shift = 7", 3),
+      IndiTestScenarioSpec(indi_sar_scenario_4_expected_results, indi_sar_scenario_4_expected_results_count, 14,
+                           "step = 0.03, maximum = 0.3, shift = 14", 4),
+  };
+
+  // Metadata shared by the scenarios. The per-scenario parameters, warm-up and
+  // file suffix are filled in by IndiTestScenarios().
+  IndiTestExportInfo _export("Indi_SAR", "Parabolic SAR", "iSAR", "", "0 = SAR value", 0);
+
+  return IndiTestScenarios<Indi_SAR>(_params, _specs, 4, INDI_SAR_TEST_TOLERANCE,
+                                         "Indi_SAR", INDI_SAR_TEST_REL_TOLERANCE, _export);
+}
 
 int main(int argc, char **argv) {
-  // @todo
+  int _failures = TestSAR();
 
-  return 0;
+  return _failures == 0 ? 0 : 1;
 }

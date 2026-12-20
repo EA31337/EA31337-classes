@@ -42,7 +42,7 @@ struct IndiDrawerParams : IndicatorParams {
   ENUM_APPLIED_PRICE applied_price;
 
   IndiDrawerParams(unsigned int _period = 10, ENUM_APPLIED_PRICE _ap = PRICE_CLOSE)
-      : period(_period), applied_price(_ap), IndicatorParams(INDI_DRAWER) {
+      : IndicatorParams(INDI_DRAWER), period(_period), applied_price(_ap) {
     // Fetching history data is not yet implemented.
     SetCustomIndicatorName("Examples\\Drawer");
   };

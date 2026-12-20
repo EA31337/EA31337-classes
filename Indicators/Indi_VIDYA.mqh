@@ -139,7 +139,7 @@ class Indi_VIDYA : public Indicator<IndiVIDYAParams> {
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_SHORT(_indi, _ap,
                                                         Util::MakeKey(_cmo_period, _ema_period, _ma_shift, (int)_ap));
     return iVIDyAOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_SHORT, _cmo_period, _ema_period, _ma_shift, _mode,
-                         _indi PTR_DEREF ToAbsShift(_rel_shift), _cache);
+                         /*_abs_shift*/ _rel_shift, _cache);
   }
 
   /**
@@ -191,7 +191,7 @@ class Indi_VIDYA : public Indicator<IndiVIDYAParams> {
   /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
@@ -211,7 +211,9 @@ class Indi_VIDYA : public Indicator<IndiVIDYAParams> {
                          0, ToRelShift(_abs_shift));
         break;
       case IDATA_INDICATOR:
-        _value = Indi_VIDYA::iVIDyAOnIndicator(GetDataSource(), GetSymbol(), GetTf(), /*[*/ GetCMOPeriod(),
+        // The target indicator (THIS_PTR) is passed, not the data source: the
+        // OnIndicator helper resolves the suitable data source itself.
+        _value = Indi_VIDYA::iVIDyAOnIndicator(THIS_PTR, GetSymbol(), GetTf(), /*[*/ GetCMOPeriod(),
                                                GetMAPeriod(), GetVIDYAShift(), GetAppliedPrice() /*]*/, _mode,
                                                ToRelShift(_abs_shift), THIS_PTR);
         break;

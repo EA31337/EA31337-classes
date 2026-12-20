@@ -175,7 +175,7 @@ class Indi_Drawer : public Indicator<IndiDrawerParams> {
    * - https://docs.mql4.com/indicators/irsi
    * - https://www.mql5.com/en/docs/indicators/irsi
    */
-  static double iDrawer(string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
+  static double iDrawer(string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
                         IndicatorData *_obj = NULL) {
     return 1.0;
   }
@@ -183,7 +183,7 @@ class Indi_Drawer : public Indicator<IndiDrawerParams> {
   /**
    * Performs drawing on data from other indicator.
    */
-  static double iDrawerOnIndicator(IndicatorData *_indi, Indi_Drawer *_obj, string _symbol = NULL,
+  static double iDrawerOnIndicator(IndicatorData *_indi, Indi_Drawer *_obj, string _symbol = NULL_STRING,
                                    ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0) {
     // This method is not yet implemented.
     return 1.0;

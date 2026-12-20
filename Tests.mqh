@@ -37,7 +37,7 @@ class Tests {
   /**
    * Test Bands indicator values.
    */
-  static bool TestBands(bool _print = true, string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT) {
+  static bool TestBands(bool _print = true, string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT) {
     bool correct, result = true;
     double _bands[3] = {};
     int _periods[5] = {1, 5, 15, 30, 60};

@@ -27,6 +27,7 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
 
 #ifndef __MQLBUILD__
 // Indicator constants.
@@ -66,7 +67,7 @@ struct IndiIchimokuParams : IndicatorParams {
   unsigned int senkou_span_b;
   // Struct constructors.
   IndiIchimokuParams(unsigned int _ts = 9, unsigned int _ks = 26, unsigned int _ss_b = 52, int _shift = 0)
-      : tenkan_sen(_ts), kijun_sen(_ks), senkou_span_b(_ss_b), IndicatorParams(INDI_ICHIMOKU) {
+      : IndicatorParams(INDI_ICHIMOKU), tenkan_sen(_ts), kijun_sen(_ks), senkou_span_b(_ss_b) {
     shift = _shift;
     SetCustomIndicatorName("Examples\\Ichimoku");
   };
@@ -109,13 +110,17 @@ class Indi_Ichimoku : public Indicator<IndiIchimokuParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
  public:
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -147,14 +152,128 @@ class Indi_Ichimoku : public Indicator<IndiIchimokuParams> {
   }
 
   /**
+   * Calculates Ichimoku on the array of values.
+   */
+  static double iIchimokuOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _tenkan_sen, int _kijun_sen,
+                                 int _senkou_span_b, int _mode, int _rel_shift, IndiBufferCache<double> *_cache,
+                                 bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(FINAL_ICHIMOKU_LINE_ENTRY);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_Ichimoku::Calculate(
+        INDICATOR_CALCULATE_GET_PARAMS_LONG, _cache PTR_DEREF GetBuffer<double>(LINE_TENKANSEN),
+        _cache PTR_DEREF GetBuffer<double>(LINE_KIJUNSEN), _cache PTR_DEREF GetBuffer<double>(LINE_SENKOUSPANA),
+        _cache PTR_DEREF GetBuffer<double>(LINE_SENKOUSPANB), _cache PTR_DEREF GetBuffer<double>(LINE_CHIKOUSPAN),
+        _tenkan_sen, _kijun_sen, _senkou_span_b));
+
+    return _cache PTR_DEREF GetTailValue<double>(_mode, _rel_shift);
+  }
+
+  /**
+   * On-indicator version of Ichimoku.
+   */
+  static double iIchimoku(IndicatorData *_indi, int _tenkan_sen, int _kijun_sen, int _senkou_span_b, int _mode,
+                          int _rel_shift = 0) {
+    INDI_REQUIRE_BARS_OR_RETURN_EMPTY(_indi, _senkou_span_b + _kijun_sen);
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, Util::MakeKey(_tenkan_sen, _kijun_sen, _senkou_span_b));
+    return iIchimokuOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _tenkan_sen, _kijun_sen, _senkou_span_b, _mode,
+                            _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for Ichimoku indicator.
+   *
+   * Tenkan-sen and Kijun-sen are the midpoints of their high/low ranges. Senkou
+   * Span A is the average of the two, Senkou Span B is the midpoint of its own
+   * range and Chikou Span is the close price. MetaTrader plots the Senkou spans
+   * and the Chikou span `kijun` bars forward/backward, which the framework
+   * emulates by reading those buffers `kijun` bars back.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_tenkan_buff,
+                       ValueStorage<double> &_kijun_buff, ValueStorage<double> &_senkou_a_buff,
+                       ValueStorage<double> &_senkou_b_buff, ValueStorage<double> &_chikou_buff, int _tenkan_sen,
+                       int _kijun_sen, int _senkou_span_b) {
+    if (rates_total < _senkou_span_b) return 0;
+
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 0;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      // Tenkan-sen.
+      if (i >= _tenkan_sen - 1) {
+        double _highest = high[i].Get();
+        double _lowest = low[i].Get();
+
+        for (int j = 1; j < _tenkan_sen; j++) {
+          _highest = MathMax(_highest, high[i - j].Get());
+          _lowest = MathMin(_lowest, low[i - j].Get());
+        }
+
+        _tenkan_buff[i] = (_highest + _lowest) / 2.0;
+      } else {
+        _tenkan_buff[i] = 0.0;
+      }
+
+      // Kijun-sen.
+      if (i >= _kijun_sen - 1) {
+        double _highest = high[i].Get();
+        double _lowest = low[i].Get();
+
+        for (int j = 1; j < _kijun_sen; j++) {
+          _highest = MathMax(_highest, high[i - j].Get());
+          _lowest = MathMin(_lowest, low[i - j].Get());
+        }
+
+        _kijun_buff[i] = (_highest + _lowest) / 2.0;
+      } else {
+        _kijun_buff[i] = 0.0;
+      }
+
+      // Senkou Span A.
+      _senkou_a_buff[i] = i >= _kijun_sen - 1 ? (_tenkan_buff[i].Get() + _kijun_buff[i].Get()) / 2.0 : 0.0;
+
+      // Senkou Span B.
+      if (i >= _senkou_span_b - 1) {
+        double _highest = high[i].Get();
+        double _lowest = low[i].Get();
+
+        for (int j = 1; j < _senkou_span_b; j++) {
+          _highest = MathMax(_highest, high[i - j].Get());
+          _lowest = MathMin(_lowest, low[i - j].Get());
+        }
+
+        _senkou_b_buff[i] = (_highest + _lowest) / 2.0;
+      } else {
+        _senkou_b_buff[i] = 0.0;
+      }
+
+      // Chikou Span.
+      _chikou_buff[i] = close[i].Get();
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
-  virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
+  IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) override {
     double _value = EMPTY_VALUE;
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = Indi_Ichimoku::iIchimoku(GetSymbol(), GetTf(), GetTenkanSen(), GetKijunSen(), GetSenkouSpanB(), _mode,
                                           ToRelShift(_abs_shift), THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_Ichimoku::iIchimoku(THIS_PTR, GetTenkanSen(), GetKijunSen(), GetSenkouSpanB(), _mode,
+                                          ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), /*[*/ GetTenkanSen(),
@@ -177,6 +296,15 @@ class Indi_Ichimoku : public Indicator<IndiIchimokuParams> {
     // so we are duplicating it.
     _entry.values[0] = GetEntryValue(LINE_TENKANSEN, _abs_shift);
 #endif
+    // The Senkou spans and the Chikou span are read `kijun` bars back, so the
+    // newest bars do not have a value yet. Reading past the history would index
+    // the buffers with a negative position.
+    if (_abs_shift + GetKijunSen() >= GetBars()) {
+      _entry.values[LINE_SENKOUSPANA] = EMPTY_VALUE;
+      _entry.values[LINE_SENKOUSPANB] = EMPTY_VALUE;
+      _entry.values[LINE_CHIKOUSPAN] = EMPTY_VALUE;
+      return;
+    }
     _entry.values[LINE_SENKOUSPANA] = GetEntryValue(LINE_SENKOUSPANA, _abs_shift + GetKijunSen());
     _entry.values[LINE_SENKOUSPANB] = GetEntryValue(LINE_SENKOUSPANB, _abs_shift + GetKijunSen());
     _entry.values[LINE_CHIKOUSPAN] = GetEntryValue(LINE_CHIKOUSPAN, _abs_shift + GetKijunSen());
@@ -185,7 +313,7 @@ class Indi_Ichimoku : public Indicator<IndiIchimokuParams> {
   /**
    * Checks if indicator entry values are valid.
    */
-  virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
+  bool IsValidEntry(IndicatorDataEntry &_entry) override {
     return Indicator<IndiIchimokuParams>::IsValidEntry(_entry) && _entry.IsGt<double>(0);
   }
 

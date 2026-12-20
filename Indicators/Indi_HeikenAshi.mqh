@@ -165,8 +165,10 @@ class Indi_HeikenAshi : public Indicator<IndiHeikenAshiParams> {
    */
   static double iHeikenAshi(IndicatorData *_indi, int _mode = 0, int _rel_shift = 0) {
     INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
-    return iHeikenAshiOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _indi PTR_DEREF ToAbsShift(_rel_shift),
-                              _cache);
+    // `_rel_shift` is already relative to the newest bar, which is what
+    // GetTailValue() expects. Converting it to an absolute shift here would
+    // apply iparams.shift a second time (GetEntry() already added it).
+    return iHeikenAshiOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _rel_shift, _cache);
   }
 
   /**
@@ -275,7 +277,7 @@ class Indi_HeikenAshi : public Indicator<IndiHeikenAshiParams> {
    * Checks if indicator entry values are valid.
    */
   virtual bool IsValidEntry(IndicatorDataEntry &_entry) {
-    return !_entry.HasValue<double>(NULL) && !_entry.HasValue<double>(EMPTY_VALUE) && _entry.IsGt<double>(0) &&
+    return !_entry.HasValue<double>(0.0) && !_entry.HasValue<double>(EMPTY_VALUE) && _entry.IsGt<double>(0) &&
            _entry.values[(int)HA_LOW].GetDbl() < _entry.values[(int)HA_HIGH].GetDbl();
   }
 };

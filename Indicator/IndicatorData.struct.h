@@ -126,10 +126,10 @@ struct IndicatorDataEntryValue {
     return Get<T>() < _value;
   }
   // Getters.
-  double GetDbl() { return value.vdbl; }
-  float GetFloat() { return value.vflt; }
-  int GetInt() { return value.vint; }
-  int64 GetLong() { return value.vlong; }
+  double GetDbl() { return GetDouble(); }
+  float GetFloat() { return (float)GetDouble(); }
+  int GetInt() { return (int)GetInt64(); }
+  int64 GetLong() { return GetInt64(); }
   template <typename T>
   void Get(T &_out) {
     _out = Get<T>();
@@ -140,13 +140,55 @@ struct IndicatorDataEntryValue {
     Get(_v);
     return _v;
   }
-  void Get(datetime &_out) { _out = (datetime)value.vlong; }
-  void Get(double &_out) { _out = value.vdbl; }
-  void Get(float &_out) { _out = value.vflt; }
-  void Get(int &_out) { _out = value.vint; }
-  void Get(unsigned int &_out) { _out = (unsigned int)value.vint; }
-  void Get(int64 &_out) { _out = value.vlong; }
-  void Get(uint64 &_out) { _out = (uint64)value.vint; }
+  void Get(datetime &_out) { _out = (datetime)GetInt64(); }
+  void Get(double &_out) { _out = GetDouble(); }
+  void Get(float &_out) { _out = (float)GetDouble(); }
+  void Get(int &_out) { _out = (int)GetInt64(); }
+  void Get(unsigned int &_out) { _out = (unsigned int)GetInt64(); }
+  void Get(int64 &_out) { _out = GetInt64(); }
+  void Get(uint64 &_out) { _out = (uint64)GetInt64(); }
+  /**
+   * Returns the stored value as a double.
+   *
+   * The value is stored in a union, so reading `vdbl` directly would
+   * reinterpret the bits of an integer (e.g. a candle's volume) as a double.
+   * The stored data type decides which member holds the value.
+   */
+  double GetDouble() {
+    switch (GetDataType()) {
+      case TYPE_FLOAT:
+        return (double)value.vflt;
+      case TYPE_INT:
+      case TYPE_UINT:
+        return (double)value.vint;
+      case TYPE_LONG:
+      case TYPE_ULONG:
+        return (double)value.vlong;
+      default:
+        return value.vdbl;
+    }
+  }
+  /**
+   * Returns the stored value as a 64-bit integer.
+   *
+   * The value is stored in a union, so reading `vlong` directly would pick up
+   * uninitialized upper bytes when the value was stored as a 32-bit integer
+   * (e.g. a candle's volume). The stored data type decides which member holds
+   * the value.
+   */
+  int64 GetInt64() {
+    switch (GetDataType()) {
+      case TYPE_DOUBLE:
+        return (int64)value.vdbl;
+      case TYPE_FLOAT:
+        return (int64)value.vflt;
+      case TYPE_INT:
+      case TYPE_UINT:
+        return (int64)value.vint;
+      default:
+        return value.vlong;
+    }
+  }
   // Setters.
   template <typename T>
   void Set(T _value) {
@@ -266,6 +308,9 @@ struct IndicatorDataEntry {
   // Getters.
   template <typename T>
   void GetArray(ARRAY_REF(T, _out), int _size = 0) {
+    if (_size > 0 && _size > ArraySize(_out)) {
+      ArrayResize(_out, _size);
+    }    
     int _asize = _size > 0 ? _size : ArraySize(_out);
     for (int i = 0; i < _asize; i++) {
       values[i].Get(_out[i]);
@@ -417,7 +462,7 @@ struct IndicatorDataParams {
   unsigned int max_modes;           // Max supported indicator modes (values per entry).
   unsigned int max_buffers;         // Max buffers to store.
   ENUM_IDATA_SOURCE_TYPE idstype;   // Indicator's data source type (e.g. IDATA_BUILTIN, IDATA_ICUSTOM).
-  ENUM_IDATA_VALUE_RANGE idvrange;  // Indicator's range value data type.
+  ENUM_IDATA_VALUE_RANGE idvrange;  // Indicator's range value data type. E.g., binary, price, range.
   color indi_color;                 // Indicator color.
   // @todo: Move to protected.
   bool is_plot;  // Plot active.
@@ -592,3 +637,134 @@ struct IndicatorDataState {
   bool IsChanged() { return is_changed; }
   bool IsReady() { return is_ready; }
 };
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/bind.h>
+#include <emscripten/val.h>
+
+EMSCRIPTEN_BINDINGS(IndicatorDataEntry) {
+  emscripten::class_<IndicatorDataEntry>("IndicatorDataEntry")
+      .constructor<int>()
+      .property("timestamp", &IndicatorDataEntry::timestamp)
+      .property("flags", &IndicatorDataEntry::flags)
+      .function("GetSize", &IndicatorDataEntry::GetSize)
+      .function("GetValueAt", emscripten::optional_override([](IndicatorDataEntry& obj, int idx) {
+        return obj.GetValue<double>(idx);
+      }))
+      .function("HasValue", emscripten::optional_override([](IndicatorDataEntry& obj, double val) {
+        return obj.HasValue<double>(val);
+      }))
+      .function("IsGe", emscripten::optional_override([](IndicatorDataEntry& obj, double val) {
+        return obj.IsGe<double>(val);
+      }))
+      .function("IsGt", emscripten::optional_override([](IndicatorDataEntry& obj, double val) {
+        return obj.IsGt<double>(val);
+      }))
+      .function("IsLe", emscripten::optional_override([](IndicatorDataEntry& obj, double val) {
+        return obj.IsLe<double>(val);
+      }))
+      .function("IsLt", emscripten::optional_override([](IndicatorDataEntry& obj, double val) {
+        return obj.IsLt<double>(val);
+      }))
+      .function("IsWithinRange", emscripten::optional_override([](IndicatorDataEntry& obj, double min, double max) {
+        return obj.IsWithinRange<double>(min, max);
+      }))
+      .function("GetAvg", emscripten::optional_override([](IndicatorDataEntry& obj, int size) {
+        return obj.GetAvg<double>(size);
+      }))
+      .function("GetMin", emscripten::optional_override([](IndicatorDataEntry& obj, int size) {
+        return obj.GetMin<double>(size);
+      }))
+      .function("GetMax", emscripten::optional_override([](IndicatorDataEntry& obj, int size) {
+        return obj.GetMax<double>(size);
+      }))
+      .function("GetSum", emscripten::optional_override([](IndicatorDataEntry& obj, int size) {
+        return obj.GetSum<double>(size);
+      }))
+      .function("GetValues2", emscripten::optional_override([](IndicatorDataEntry& obj) -> emscripten::val {
+        double out1 = 0, out2 = 0;
+        obj.GetValues<double>(out1, out2);
+        emscripten::val result = emscripten::val::object();
+        result.set("val1", emscripten::val(out1));
+        result.set("val2", emscripten::val(out2));
+        return result;
+      }))
+      .function("GetValues3", emscripten::optional_override([](IndicatorDataEntry& obj) -> emscripten::val {
+        double out1 = 0, out2 = 0, out3 = 0;
+        obj.GetValues<double>(out1, out2, out3);
+        emscripten::val result = emscripten::val::object();
+        result.set("val1", emscripten::val(out1));
+        result.set("val2", emscripten::val(out2));
+        result.set("val3", emscripten::val(out3));
+        return result;
+      }))
+      .function("GetValues4", emscripten::optional_override([](IndicatorDataEntry& obj) -> emscripten::val {
+        double out1 = 0, out2 = 0, out3 = 0, out4 = 0;
+        obj.GetValues<double>(out1, out2, out3, out4);
+        emscripten::val result = emscripten::val::object();
+        result.set("val1", emscripten::val(out1));
+        result.set("val2", emscripten::val(out2));
+        result.set("val3", emscripten::val(out3));
+        result.set("val4", emscripten::val(out4));
+        return result;
+      }))
+      .function("GetDayOfYear", &IndicatorDataEntry::GetDayOfYear)
+      .function("GetMonth", &IndicatorDataEntry::GetMonth)
+      .function("GetYear", &IndicatorDataEntry::GetYear)
+      .function("GetTime", &IndicatorDataEntry::GetTime)
+      .function("GetDataType", &IndicatorDataEntry::GetDataType)
+      .function("GetDataTypeFlags", &IndicatorDataEntry::GetDataTypeFlags)
+      .function("Resize", emscripten::optional_override([](IndicatorDataEntry& obj, int size) {
+        return obj.Resize(size);
+      }))
+      .function("CheckFlag", emscripten::optional_override([](IndicatorDataEntry& obj, unsigned short flag) {
+        return obj.CheckFlag((INDICATOR_DATA_ENTRY_FLAGS)flag);
+      }))
+      .function("CheckFlags", &IndicatorDataEntry::CheckFlags)
+      .function("CheckFlagsAll", &IndicatorDataEntry::CheckFlagsAll)
+      .function("AddFlags", &IndicatorDataEntry::AddFlags)
+      .function("RemoveFlags", &IndicatorDataEntry::RemoveFlags)
+      .function("SetFlag", emscripten::optional_override([](IndicatorDataEntry& obj, unsigned short flag, bool val) {
+        obj.SetFlag((INDICATOR_DATA_ENTRY_FLAGS)flag, val);
+      }))
+      .function("SetFlags", &IndicatorDataEntry::SetFlags)
+      .function("GetFlags", &IndicatorDataEntry::GetFlags)
+      .function("IsValid", &IndicatorDataEntry::IsValid)
+      .function("ToCSV", emscripten::optional_override([](IndicatorDataEntry& obj) {
+        return obj.ToCSV<double>();
+      }))
+      .function("ToString", emscripten::optional_override([](IndicatorDataEntry& obj) {
+        return obj.ToString<double>();
+      }));
+}
+
+// IndicatorDataEntryValue as class_<> (value_object<> does not support .function())
+EMSCRIPTEN_BINDINGS(IndicatorDataEntryValue) {
+  emscripten::class_<IndicatorDataEntryValue>("IndicatorDataEntryValue")
+      .constructor<>()
+      .property("flags", &IndicatorDataEntryValue::flags)
+      .function("GetDataType", &IndicatorDataEntryValue::GetDataType)
+      .function("SetDataType", &IndicatorDataEntryValue::SetDataType)
+      .function("GetDbl", &IndicatorDataEntryValue::GetDbl)
+      .function("GetFloat", &IndicatorDataEntryValue::GetFloat)
+      .function("GetInt", &IndicatorDataEntryValue::GetInt)
+      .function("GetLong", &IndicatorDataEntryValue::GetLong)
+      .function("Get", emscripten::optional_override([](IndicatorDataEntryValue& obj) {
+        return obj.Get<double>();
+      }))
+      .function("Set", emscripten::optional_override([](IndicatorDataEntryValue& obj, double val) {
+        obj.Set<double>(val);
+      }))
+      .function("ToString", emscripten::optional_override([](IndicatorDataEntryValue& obj) {
+        return std::to_string(obj.Get<double>());
+      }));
+}
+
+// Array of IndicatorDataEntry
+REGISTER_ARRAY_OF(ArrayIndicatorDataEntry, IndicatorDataEntry, "IndicatorDataEntryArray");
+
+// Array of IndicatorDataEntryValue
+REGISTER_ARRAY_OF(ArrayIndicatorDataEntryValue, IndicatorDataEntryValue, "IndicatorDataEntryValueArray");
+
+#endif
+

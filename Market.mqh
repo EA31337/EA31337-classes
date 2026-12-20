@@ -25,6 +25,7 @@
 #define MARKET_MQH
 
 // Includes.
+#include "Storage/String.h"
 #include "Exchange/SymbolInfo/SymbolInfo.h"
 #include "Exchange/SymbolInfo/SymbolInfo.struct.static.h"
 #include "Market.struct.h"
@@ -45,7 +46,7 @@ class Market : public SymbolInfo {
   /**
    * Implements class constructor with a parameter.
    */
-  Market(string _symbol = NULL, Log *_log = NULL) : SymbolInfo(_symbol) {}
+  Market(string _symbol = NULL_STRING, Log *_log = NULL) : SymbolInfo(_symbol) {}
 
   /**
    * Class deconstructor.
@@ -220,7 +221,7 @@ class Market : public SymbolInfo {
   /**
    * Check whether given symbol exists.
    */
-  static bool SymbolExists(string _symbol = NULL) {
+  static bool SymbolExists(string _symbol = NULL_STRING) {
     ResetLastError();
     SymbolInfoStatic::GetAsk(_symbol);
     return GetLastError() != ERR_MARKET_UNKNOWN_SYMBOL;

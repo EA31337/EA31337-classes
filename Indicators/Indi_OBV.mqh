@@ -27,6 +27,9 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
+#include "../Storage/ValueStorage.tick_volume.h"
+#include "../Storage/ValueStorage.volume.h"
 
 // Structs.
 struct IndiOBVParams : IndicatorParams {
@@ -39,10 +42,10 @@ struct IndiOBVParams : IndicatorParams {
     applied_price = PRICE_CLOSE;
     applied_volume = VOLUME_TICK;
   }
-  IndiOBVParams(ENUM_APPLIED_VOLUME _av, int _shift = 0) : applied_volume(_av), IndicatorParams(INDI_OBV) {
+  IndiOBVParams(ENUM_APPLIED_VOLUME _av, int _shift = 0) : IndicatorParams(INDI_OBV), applied_volume(_av) {
     shift = _shift;
   };
-  IndiOBVParams(ENUM_APPLIED_PRICE _ap, int _shift = 0) : applied_price(_ap), IndicatorParams(INDI_OBV) {
+  IndiOBVParams(ENUM_APPLIED_PRICE _ap, int _shift = 0) : IndicatorParams(INDI_OBV), applied_price(_ap) {
     shift = _shift;
   };
   IndiOBVParams(IndiOBVParams &_params) { THIS_REF = _params; };
@@ -68,12 +71,16 @@ class Indi_OBV : public Indicator<IndiOBVParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Checks whether given data source satisfies our requirements.
@@ -117,6 +124,59 @@ class Indi_OBV : public Indicator<IndiOBVParams> {
   }
 
   /**
+   * Calculates OBV on the array of values.
+   */
+  static double iOBVOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _abs_shift, IndiBufferCache<double> *_cache,
+                            bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(1);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_OBV::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                           _cache PTR_DEREF GetBuffer<double>(0)));
+
+    return _cache PTR_DEREF GetTailValue<double>(0, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of OBV.
+   */
+  static double iOBV(IndicatorData *_indi, int _rel_shift = 0) {
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+    return iOBVOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for OBV indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_obv_buff) {
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 0;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      double _prev = i > 0 ? _obv_buff[i - 1].Get() : 0.0;
+      double _volume = (double)tick_volume[i].Get();
+
+      if (i == 0) {
+        _obv_buff[i] = 0.0;
+      } else if (close[i].Get() > close[i - 1].Get()) {
+        _obv_buff[i] = _prev + _volume;
+      } else if (close[i].Get() < close[i - 1].Get()) {
+        _obv_buff[i] = _prev - _volume;
+      } else {
+        _obv_buff[i] = _prev;
+      }
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = 0, int _abs_shift = 0) {
@@ -128,6 +188,10 @@ class Indi_OBV : public Indicator<IndiOBVParams> {
 #else  // __MQL5__
         _value = Indi_OBV::iOBV(GetSymbol(), GetTf(), GetAppliedVolume(), ToRelShift(_abs_shift), THIS_PTR);
 #endif
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_OBV::iOBV(THIS_PTR, ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), /*[*/ VOLUME_TICK /*]*/,

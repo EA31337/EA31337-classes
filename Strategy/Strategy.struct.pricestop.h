@@ -60,7 +60,7 @@ struct StrategyPriceStop {
   // IndicatorParams iparams;
 
   /* Constructors */
-  StrategyPriceStop(int _method = 0, float _ivalue = 0) : method(_method), ivalue(_ivalue) {}
+  StrategyPriceStop(int _method = 0, float _ivalue = 0) : ivalue(_ivalue), method(_method) {}
   // Main methods.
   // Calculate price stop value.
   float GetValue(int _shift = 0, int _direction = -1, float _min_trade_dist = 0.0f) {

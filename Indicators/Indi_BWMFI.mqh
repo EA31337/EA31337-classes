@@ -27,6 +27,8 @@
 
 // Includes.
 #include "../Indicator/Indicator.h"
+#include "../Storage/ValueStorage.h"
+#include "../Storage/ValueStorage.tick_volume.h"
 
 // Enumerations.
 // Indicator line identifiers used in BWMFI indicators.
@@ -88,12 +90,16 @@ class Indi_BWMFI : public Indicator<IndiBWIndiMFIParams> {
   /**
    * Returns possible data source types. It is a bit mask of ENUM_INDI_SUITABLE_DS_TYPE.
    */
-  unsigned int GetSuitableDataSourceTypes() override { return INDI_SUITABLE_DS_TYPE_EXPECT_NONE; }
+  unsigned int GetSuitableDataSourceTypes() override {
+    return INDI_SUITABLE_DS_TYPE_CANDLE | INDI_SUITABLE_DS_TYPE_BASE_ONLY;
+  }
 
   /**
    * Returns possible data source modes. It is a bit mask of ENUM_IDATA_SOURCE_TYPE.
    */
-  unsigned int GetPossibleDataModes() override { return IDATA_BUILTIN | IDATA_ICUSTOM; }
+  unsigned int GetPossibleDataModes() override {
+    return IDATA_BUILTIN | IDATA_ONCALCULATE | IDATA_ICUSTOM | IDATA_INDICATOR;
+  }
 
   /**
    * Returns the indicator value.
@@ -102,7 +108,7 @@ class Indi_BWMFI : public Indicator<IndiBWIndiMFIParams> {
    * - https://docs.mql4.com/indicators/ibwmfi
    * - https://www.mql5.com/en/docs/indicators/ibwmfi
    */
-  static double iBWMFI(string _symbol = NULL, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
+  static double iBWMFI(string _symbol = NULL_STRING, ENUM_TIMEFRAMES _tf = PERIOD_CURRENT, int _shift = 0,
                        ENUM_BWMFI_BUFFER _mode = BWMFI_BUFFER, IndicatorData *_obj = NULL) {
 #ifdef __MQL__
 #ifdef __MQL4__
@@ -120,6 +126,63 @@ class Indi_BWMFI : public Indicator<IndiBWIndiMFIParams> {
   }
 
   /**
+   * Calculates BW MFI on the array of values.
+   */
+  static double iBWMFIOnArray(INDICATOR_CALCULATE_PARAMS_LONG, int _mode, int _abs_shift,
+                              IndiBufferCache<double> *_cache, bool _recalculate = false) {
+    _cache PTR_DEREF SetPriceBuffer(_open, _high, _low, _close);
+
+    if (!_cache PTR_DEREF HasBuffers()) {
+      _cache PTR_DEREF AddBuffer<NativeValueStorage<double>>(FINAL_BWMFI_BUFFER_ENTRY);
+    }
+
+    if (_recalculate) {
+      _cache PTR_DEREF ResetPrevCalculated();
+    }
+
+    _cache PTR_DEREF SetPrevCalculated(Indi_BWMFI::Calculate(INDICATOR_CALCULATE_GET_PARAMS_LONG,
+                                                             _cache PTR_DEREF GetBuffer<double>(0),
+                                                             _cache PTR_DEREF GetBuffer<double>(1)));
+
+    return _cache PTR_DEREF GetTailValue<double>(_mode, _abs_shift);
+  }
+
+  /**
+   * On-indicator version of BW MFI.
+   */
+  static double iBWMFI(IndicatorData *_indi, int _mode = 0, int _rel_shift = 0) {
+    INDICATOR_CALCULATE_POPULATE_PARAMS_AND_CACHE_LONG(_indi, "");
+    return iBWMFIOnArray(INDICATOR_CALCULATE_POPULATED_PARAMS_LONG, _mode, _rel_shift, _cache);
+  }
+
+  /**
+   * OnCalculate() method for BW MFI indicator.
+   */
+  static int Calculate(INDICATOR_CALCULATE_METHOD_PARAMS_LONG, ValueStorage<double> &_bwmfi_buff,
+                       ValueStorage<double> &_histcolor_buff) {
+    int start = prev_calculated > 1 ? prev_calculated - 1 : 0;
+
+    for (int i = start; i < rates_total && !IsStopped(); i++) {
+      double _range = high[i].Get() - low[i].Get();
+      double _volume = (double)tick_volume[i].Get();
+
+      _bwmfi_buff[i] = _volume != 0.0 ? _range / _volume : 0.0;
+
+      // Histogram colour: 0 = green, 1 = squat, 2 = fake, 3 = fade.
+      if (i > 0) {
+        bool _mfi_up = _bwmfi_buff[i].Get() > _bwmfi_buff[i - 1].Get();
+        bool _vol_up = tick_volume[i].Get() > tick_volume[i - 1].Get();
+
+        _histcolor_buff[i] = _mfi_up ? (_vol_up ? 0.0 : 2.0) : (_vol_up ? 3.0 : 1.0);
+      } else {
+        _histcolor_buff[i] = 0.0;
+      }
+    }
+
+    return rates_total;
+  }
+
+  /**
    * Returns the indicator's value.
    */
   virtual IndicatorDataEntryValue GetEntryValue(int _mode = BWMFI_BUFFER, int _abs_shift = 0) {
@@ -128,6 +191,10 @@ class Indi_BWMFI : public Indicator<IndiBWIndiMFIParams> {
     switch (Get<ENUM_IDATA_SOURCE_TYPE>(STRUCT_ENUM(IndicatorDataParams, IDATA_PARAM_IDSTYPE))) {
       case IDATA_BUILTIN:
         _value = Indi_BWMFI::iBWMFI(GetSymbol(), GetTf(), ToRelShift(_abs_shift), (ENUM_BWMFI_BUFFER)_mode, THIS_PTR);
+        break;
+      case IDATA_ONCALCULATE:
+      case IDATA_INDICATOR:
+        _value = Indi_BWMFI::iBWMFI(THIS_PTR, _mode, ToRelShift(_abs_shift));
         break;
       case IDATA_ICUSTOM:
         _value = iCustom(istate.handle, GetSymbol(), GetTf(), iparams.GetCustomIndicatorName(), /*[*/ VOLUME_TICK /*]*/,
@@ -189,7 +256,10 @@ class Indi_BWMFI : public Indicator<IndiBWIndiMFIParams> {
    *   Returns true if entry is valid (has valid values), otherwise false.
    */
   bool IsValidEntry(IndicatorDataEntry &_entry) override {
-    return _entry.GetValue<double>((int)BWMFI_BUFFER) > 0 && _entry.GetValue<double>((int)BWMFI_HISTCOLOR) >= 0 &&
+    // A flat bar has no range, so the index is zero. MetaTrader still reports
+    // such a bar, so zero is a valid value here (unlike the original check,
+    // which required a positive value).
+    return _entry.GetValue<double>((int)BWMFI_BUFFER) >= 0 && _entry.GetValue<double>((int)BWMFI_HISTCOLOR) >= 0 &&
            !_entry.HasValue<double>(DBL_MAX);
   }
 };

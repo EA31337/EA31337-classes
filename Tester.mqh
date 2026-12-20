@@ -37,7 +37,7 @@ class Tester : public Terminal {
   /**
    * Check whether spread is valid.
    */
-  static bool ValidSpread(string _symbol = NULL, bool verbose = true) {
+  static bool ValidSpread(string _symbol = NULL_STRING, bool verbose = true) {
     unsigned int _symbol_spread = SymbolInfo::GetSpread(_symbol);
     unsigned int _real_spread = SymbolInfo::GetRealSpread(_symbol);
     double _lot_step = SymbolInfo::GetVolumeStep(_symbol);
@@ -59,7 +59,7 @@ class Tester : public Terminal {
   /**
    * Check whether lot step is valid.
    */
-  static bool ValidLotstep(string _symbol = NULL, bool verbose = true) {
+  static bool ValidLotstep(string _symbol = NULL_STRING, bool verbose = true) {
     unsigned int _symbol_spread = SymbolInfo::GetSpread(_symbol);
     unsigned int _real_spread = SymbolInfo::GetRealSpread(_symbol);
     double _lot_step = SymbolInfo::GetVolumeStep(_symbol);
